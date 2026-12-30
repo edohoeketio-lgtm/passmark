@@ -149,6 +149,13 @@ export default function App() {
     };
   }, []);
 
+  const [flagged, setFlagged] = useState({});
+  const [gridOpen, setGridOpen] = useState(false);
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [mockSetupOpen, setMockSetupOpen] = useState(false);
+  const [mockElectives, setMockElectives] = useState(['mathematics', 'economics', 'government']);
+  const [mockSections, setMockSections] = useState([]);
+
   // Close Home menu popover on outside click
   useEffect(() => {
     if (!menuOpen) return;
@@ -178,12 +185,6 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [menuOpen, tutorOpen, assistantOpen, parentOpen, calcOpen, gridOpen, pricingOpen, authOpen, adminOpen]);
-  const [flagged, setFlagged] = useState({});
-  const [gridOpen, setGridOpen] = useState(false);
-  const [calcOpen, setCalcOpen] = useState(false);
-  const [mockSetupOpen, setMockSetupOpen] = useState(false);
-  const [mockElectives, setMockElectives] = useState(['mathematics', 'economics', 'government']);
-  const [mockSections, setMockSections] = useState([]);
 
   useEffect(() => {
     fetch('/api/subjects')
