@@ -32,6 +32,8 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
   const [selectedId, setSelectedId] = useState('season');
   const [email, setEmail] = useState(user?.email || profile?.email || '');
   const [loading, setLoading] = useState(false);
+  const [waLoading, setWaLoading] = useState(false);
+  const [waReadyUrl, setWaReadyUrl] = useState('');
   const [notice, setNotice] = useState('');
 
   if (!open) return null;
@@ -40,13 +42,53 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
   const accuracy =
     progress?.totalAnswered > 0 ? Math.round((progress.totalCorrect / progress.totalAnswered) * 100) : null;
 
-  const buildParentWhatsAppUrl = () => {
+  const buildParentWhatsAppUrl = (paymentUrl = '') => {
     const scoreLine =
       accuracy !== null
         ? `Current practice accuracy is ${accuracy}% across ${progress.totalAnswered} questions.`
         : 'Starting focused exam prep this week.';
-    const text = `Hi Mum/Dad, I'm preparing for my ${String(profile?.targetExam || 'JAMB').toUpperCase()} exams using Passmark (calm CBT practice + AI Study Coach + WAEC/NECO theory marking). ${scoreLine} Can you please help me unlock the ${selectedPlan.name} (${selectedPlan.priceLabel} one-time for ${selectedPlan.period})? It also includes a Parent Progress Advisor so you can check how I'm doing anytime.`;
+    const linkLine = paymentUrl
+      ? ` You can pay directly with this secure Paystack link: ${paymentUrl}`
+      : ' I will share the payment link right away.';
+    const text = `Hi Mum/Dad, I'm preparing for my ${String(profile?.targetExam || 'JAMB').toUpperCase()} exams using Passmark (calm CBT practice + AI Study Coach + WAEC/NECO theory marking). ${scoreLine} Can you please help me unlock the ${selectedPlan.name} (${selectedPlan.priceLabel} one-time for ${selectedPlan.period})? It also includes a Parent Progress Advisor so you can check how I'm doing anytime.${linkLine}`;
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
+
+  const handleParentWhatsApp = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setNotice('Enter an email address above first so Paystack can generate your secure payment link.');
+      return;
+    }
+    setWaLoading(true);
+    setWaReadyUrl('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/payments/initialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planId: selectedPlan.id,
+          email: cleanEmail,
+          userId: user?.id || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.authorizationUrl) {
+        setNotice(data?.error || 'Could not generate a payment link right now.');
+        return;
+      }
+      const waUrl = buildParentWhatsAppUrl(data.authorizationUrl);
+      setWaReadyUrl(waUrl);
+      const opened = window.open(waUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        setNotice('Payment link ready. Tap "Open WhatsApp" below to send it to Mum or Dad.');
+      }
+    } catch {
+      setNotice('Could not reach the payment server. Please try again.');
+    } finally {
+      setWaLoading(false);
+    }
   };
 
   const handleCheckout = async () => {
@@ -125,6 +167,7 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
                   type="button"
                   onClick={() => {
                     setSelectedId(plan.id);
+                    setWaReadyUrl('');
                     setNotice('');
                   }}
                   style={{
@@ -208,15 +251,27 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
             {loading ? 'Opening Paystack...' : `Pay ${selectedPlan.priceLabel} with Paystack`}
           </button>
 
-          <a
-            href={buildParentWhatsAppUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
             className="secondary-btn"
-            style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            style={{ width: '100%', textAlign: 'center', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            onClick={handleParentWhatsApp}
+            disabled={waLoading || loading}
           >
-            <MessageCircle size={16} color="#1b6b4a" /> Ask Mum / Dad to Pay via WhatsApp
-          </a>
+            <MessageCircle size={16} color="#1b6b4a" /> {waLoading ? 'Creating payment link...' : 'Ask Mum / Dad to Pay via WhatsApp'}
+          </button>
+
+          {waReadyUrl && (
+            <a
+              href={waReadyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="primary-btn"
+              style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
+              <MessageCircle size={16} /> Open WhatsApp with Payment Link
+            </a>
+          )}
         </div>
       </div>
     </div>
