@@ -169,29 +169,107 @@ app.get('/api/questions', async (req, res) => {
   const type = String(req.query.type || 'all').toLowerCase(); // 'all' | 'mcq' | 'theory'
   const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 20));
 
-  // 1. Pull matching curated questions
+  const shuffle = (arr) => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  // 1. Primary source: Supabase public.questions (curated + cached ALOC Station bank)
+  let dbQuestions = [];
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    try {
+      let query = supabase
+        .from('questions')
+        .select('id, source, exam, subject, year, topic, type, question, options, hint, explanation, correct_answer, marking_scheme, sample_answer, max_marks')
+        .eq('exam', exam)
+        .eq('subject', subject);
+      if (type !== 'all') query = query.eq('type', type);
+      const { data, error } = await query.limit(250);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        dbQuestions = shuffle(
+          data.map((row) => ({
+            id: row.id,
+            source: row.source || 'curated',
+            exam: row.exam,
+            subject: row.subject,
+            year: row.year ? String(row.year) : 'Past',
+            topic: row.topic || 'Past Question',
+            type: row.type || 'mcq',
+            question: row.question,
+            options: row.options || {},
+            hint: row.hint || 'Read the question carefully and eliminate the two least likely options first.',
+            explanation: row.explanation || `The correct option is ${row.correct_answer || 'A'}.`,
+            correctAnswer: row.correct_answer || 'A',
+            markingScheme: row.marking_scheme || null,
+            sampleAnswer: row.sample_answer || null,
+            maxMarks: row.max_marks || 6,
+          }))
+        );
+      }
+
+      // Supplement with same-subject MCQs from other exams if this exact exam bucket is still short
+      if (dbQuestions.length < limit && type !== 'theory') {
+        const { data: extra } = await supabase
+          .from('questions')
+          .select('id, source, exam, subject, year, topic, type, question, options, hint, explanation, correct_answer, max_marks')
+          .eq('subject', subject)
+          .neq('exam', exam)
+          .eq('type', 'mcq')
+          .limit(120);
+        if (Array.isArray(extra) && extra.length > 0) {
+          dbQuestions = [
+            ...dbQuestions,
+            ...shuffle(
+              extra.map((row) => ({
+                id: row.id,
+                source: row.source || 'curated',
+                exam: row.exam,
+                subject: row.subject,
+                year: row.year ? String(row.year) : 'Past',
+                topic: row.topic || 'Past Question',
+                type: 'mcq',
+                question: row.question,
+                options: row.options || {},
+                hint: row.hint || 'Read the question carefully and eliminate the two least likely options first.',
+                explanation: row.explanation || `The correct option is ${row.correct_answer || 'A'}.`,
+                correctAnswer: row.correct_answer || 'A',
+                maxMarks: row.max_marks || 1,
+              }))
+            ),
+          ];
+        }
+      }
+    } catch {
+      // fall through to local curated + live ALOC fallback
+    }
+  }
+
+  // 2. Fallback: in-memory curated bank
   let curated = ALL_QUESTIONS.filter(
     (q) => q.exam === exam && q.subject === subject && (type === 'all' || q.type === type)
   );
-
-  // Supplement with same-subject questions from other exams if needed to reach requested set size
-  if (curated.length < limit && type !== 'theory') {
+  if (dbQuestions.length + curated.length < limit && type !== 'theory') {
     const extraSameSubject = ALL_QUESTIONS.filter(
       (q) => q.subject === subject && q.exam !== exam && q.type === 'mcq'
     );
-    curated = [...curated, ...extraSameSubject];
+    curated = [...curated, ...shuffle(extraSameSubject)];
   }
 
-  // 2. Pull live questions from ALOC if ALOC_API_KEY is set and type allows mcq
+  // 3. Live ALOC fallback only if DB + curated still don't cover requested limit
   let liveAloc = [];
-  if (type !== 'theory') {
+  if (type !== 'theory' && dbQuestions.length + curated.length < limit) {
     liveAloc = await fetchAlocQuestions({ exam, subject, limit });
   }
 
-  // Deduplicate by question text so she never sees duplicates
+  // Deduplicate by normalized question text
   const seenText = new Set();
   const combined = [];
-  for (const q of [...liveAloc, ...curated]) {
+  for (const q of [...dbQuestions, ...liveAloc, ...shuffle(curated)]) {
     const key = String(q.question || '').trim().toLowerCase().slice(0, 80);
     if (!key || seenText.has(key)) continue;
     seenText.add(key);
@@ -203,7 +281,7 @@ app.get('/api/questions', async (req, res) => {
     exam,
     subject,
     total: combined.length,
-    liveSourceUsed: liveAloc.length > 0,
+    liveSourceUsed: dbQuestions.some((q) => q.source === 'aloc') || liveAloc.length > 0,
     questions: combined,
   });
 });
