@@ -293,27 +293,32 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
             </div>
           )}
           {!unlocked ? (
-            <form className="parent-pin-form" onSubmit={handleUnlock}>
-              <p className="parent-pin-hint">
-                Enter your Parent PIN to view study consistency, exam readiness, and chat with the Parent AI Advisor.
-              </p>
-              <div className="parent-pin-row">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={8}
-                  className="chat-input"
-                  aria-label="Parent PIN"
-                  placeholder="Enter Parent PIN"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                />
-                <button className="primary-btn parent-unlock-btn" type="submit">
-                  <Lock size={15} /> Unlock
+            user ? (
+              <div className="parent-pin-form">
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  style={{ width: '100%' }}
+                  onClick={() => setUnlocked(true)}
+                >
+                  <ShieldCheck size={15} color="#1b6b4a" /> View Progress Snapshot &amp; AI Advisor
                 </button>
               </div>
-              {error && <p className="parent-pin-error">{error}</p>}
-            </form>
+            ) : (
+              <div className="parent-pin-form">
+                <p className="parent-pin-hint">
+                  Sign in to create a private WhatsApp link for Mum or Dad. No PIN or password needed.
+                </p>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  style={{ width: '100%' }}
+                  onClick={() => setUnlocked(true)}
+                >
+                  <ShieldCheck size={15} color="#1b6b4a" /> Preview Local Progress
+                </button>
+              </div>
+            )
           ) : (
             <div className="parent-snapshot-content">
               <div className="stat-grid">
