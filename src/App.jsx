@@ -121,6 +121,7 @@ export default function App() {
   const [profile, setProfile] = useState(() => loadProfile());
   const [onboardingOpen, setOnboardingOpen] = useState(() => !loadProfile());
   const [pricingOpen, setPricingOpen] = useState(false);
+  const [proWelcomeOpen, setProWelcomeOpen] = useState(false);
   const [pricingReason, setPricingReason] = useState('');
   const [authOpen, setAuthOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -303,6 +304,7 @@ export default function App() {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       if (menuOpen) setMenuOpen(false);
+      else if (proWelcomeOpen) setProWelcomeOpen(false);
       else if (tutorOpen) setTutorOpen(false);
       else if (assistantOpen) setAssistantOpen(false);
       else if (parentOpen) setParentOpen(false);
@@ -314,7 +316,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen, tutorOpen, assistantOpen, parentOpen, calcOpen, gridOpen, pricingOpen, authOpen, adminOpen]);
+  }, [menuOpen, proWelcomeOpen, tutorOpen, assistantOpen, parentOpen, calcOpen, gridOpen, pricingOpen, authOpen, adminOpen]);
 
   useEffect(() => {
     fetch('/api/subjects')
@@ -341,7 +343,7 @@ export default function App() {
         .then((d) => {
           if (d?.ok && d?.subscription) {
             setActiveSub(d.subscription);
-            showToast('Payment confirmed! Passmark Pro is now active.');
+            setProWelcomeOpen(true);
             window.history.replaceState({}, '', window.location.pathname);
           } else {
             showToast(d?.error || 'Payment not confirmed yet. Tap "Already paid?" in Pro if you were charged.');
@@ -1987,6 +1989,100 @@ export default function App() {
           }
         }}
       />
+
+      {proWelcomeOpen && (
+        <div
+          className="drawer-backdrop"
+          onClick={() => setProWelcomeOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Welcome to Passmark Pro"
+        >
+          <div className="drawer-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-header">
+              <div className="sheet-handle-wrap" aria-hidden="true">
+                <span className="sheet-handle" />
+              </div>
+              <div className="sheet-title-row">
+                <div className="sheet-title-group">
+                  <Crown size={18} color="#1b6b4a" />
+                  <strong className="sheet-title">Welcome to Passmark Pro</strong>
+                </div>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => setProWelcomeOpen(false)}
+                  aria-label="Close welcome modal"
+                >
+                  <X size={16} /> Close
+                </button>
+              </div>
+            </div>
+            <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  background: 'var(--jamb-soft)',
+                  border: '1px solid var(--jamb-border)',
+                  borderRadius: 14,
+                  padding: '16px 18px',
+                  textAlign: 'center',
+                }}
+              >
+                <CheckCircle2 size={36} color="#1b6b4a" style={{ marginBottom: 6 }} />
+                <div style={{ fontWeight: 700, fontSize: '1.08rem', color: 'var(--text)' }}>
+                  Payment confirmed
+                </div>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                  {activeSub?.plan === 'season' ? 'Exam Season Pass' : 'Monthly Pass'} is now active
+                  {activeSub?.expires_at
+                    ? ` until ${new Date(activeSub.expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                    : ''}
+                  .
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--bg)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  fontSize: '0.86rem',
+                  color: 'var(--text)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CheckCircle2 size={15} color="#1b6b4a" /> Unlimited daily JAMB, WAEC &amp; NECO questions
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CheckCircle2 size={15} color="#1b6b4a" /> Full 4-subject 180-question JAMB CBT mocks
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CheckCircle2 size={15} color="#1b6b4a" /> Unlimited AI Study Coach &amp; worked explanations
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CheckCircle2 size={15} color="#1b6b4a" /> Unlimited WAEC/NECO Paper II theory marking
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="primary-btn"
+                style={{ width: '100%' }}
+                onClick={() => {
+                  setProWelcomeOpen(false);
+                  setScreen('home');
+                }}
+              >
+                Start Practicing <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />
     </div>
