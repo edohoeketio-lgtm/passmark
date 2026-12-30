@@ -65,7 +65,7 @@ export default function StudyCalendarView({ subjectsCatalog, onStartScheduled })
               My Study Calendar
             </h1>
             <p className="hero-sub" style={{ marginBottom: 0 }}>
-              Arrange your week at your own pace—tap any block to start studying.
+              Arrange your week at your own pace. Tap any block to start studying.
             </p>
           </div>
           <CalendarDays size={26} color="#1b6b4a" />
@@ -149,7 +149,7 @@ export default function StudyCalendarView({ subjectsCatalog, onStartScheduled })
                 <button
                   type="button"
                   className="pill-btn"
-                  style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                  style={{ fontSize: '0.78rem' }}
                   onClick={() => setAddingDay(day)}
                 >
                   <Plus size={14} /> Add
@@ -177,7 +177,7 @@ export default function StudyCalendarView({ subjectsCatalog, onStartScheduled })
                         <button
                           type="button"
                           className="pill-btn"
-                          style={{ padding: '6px 10px', background: 'var(--jamb-soft)', color: 'var(--jamb)', borderColor: 'transparent' }}
+                          style={{ background: 'var(--jamb-soft)', color: 'var(--jamb)', borderColor: 'transparent' }}
                           onClick={() => onStartScheduled(item.exam, item.subject)}
                           aria-label={`Start ${item.subjectLabel}`}
                         >
@@ -185,12 +185,11 @@ export default function StudyCalendarView({ subjectsCatalog, onStartScheduled })
                         </button>
                         <button
                           type="button"
-                          className="pill-btn"
-                          style={{ padding: '6px 8px' }}
+                          className="pill-btn pill-btn--icon"
                           onClick={() => handleRemoveBlock(day, item.id)}
-                          aria-label="Remove block"
+                          aria-label={`Remove ${item.subjectLabel}`}
                         >
-                          <Trash2 size={13} color="#b83b3b" />
+                          <Trash2 size={14} color="#a83232" />
                         </button>
                       </div>
                     </div>

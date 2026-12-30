@@ -1,0 +1,17 @@
+{
+  "name": "Passmark - JAMB, WAEC & NECO Prep",
+  "short_name": "Passmark",
+  "description": "Calm, focused CBT practice, AI Study Coach, and WAEC/NECO theory grading for Nigerian students.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#1B6B4A",
+  "icons": [
+    {
+      "src": "/brand/passmark-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

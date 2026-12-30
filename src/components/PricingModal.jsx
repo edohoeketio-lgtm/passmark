@@ -1,0 +1,207 @@
+import React, { useState } from 'react';
+import { Check, Crown, MessageCircle, X } from 'lucide-react';
+
+export const PASSMARK_PLANS = [
+  {
+    id: 'monthly',
+    name: 'Monthly Pass',
+    price: 2000,
+    priceLabel: '₦2,000',
+    period: '30 days',
+    note: 'Flexible access for a full month (no surprise card auto-debit)',
+  },
+  {
+    id: 'season',
+    name: 'Exam Season Pass',
+    price: 6000,
+    priceLabel: '₦6,000',
+    period: '4 months',
+    badge: 'Best Value',
+    note: 'One-time payment covering a full JAMB or WAEC sprint (₦1,500/mo)',
+  },
+];
+
+const PRO_PERKS = [
+  'Full timed JAMB, WAEC & NECO CBT simulations',
+  'Unlimited Passmark Coach explanations & anti-cheat hints',
+  'AI WAEC/NECO Paper II Theory & Essay marking',
+  'Parent AI Advisor progress updates & weak-topic plan',
+];
+
+export default function PricingModal({ open, onClose, profile, progress, user }) {
+  const [selectedId, setSelectedId] = useState('season');
+  const [email, setEmail] = useState(user?.email || profile?.email || '');
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  if (!open) return null;
+
+  const selectedPlan = PASSMARK_PLANS.find((p) => p.id === selectedId) || PASSMARK_PLANS[1];
+  const accuracy =
+    progress?.totalAnswered > 0 ? Math.round((progress.totalCorrect / progress.totalAnswered) * 100) : null;
+
+  const buildParentWhatsAppUrl = () => {
+    const scoreLine =
+      accuracy !== null
+        ? `Current practice accuracy is ${accuracy}% across ${progress.totalAnswered} questions.`
+        : 'Starting focused exam prep this week.';
+    const text = `Hi Mum/Dad, I'm preparing for my ${String(profile?.targetExam || 'JAMB').toUpperCase()} exams using Passmark (calm CBT practice + AI Study Coach + WAEC/NECO theory marking). ${scoreLine} Can you please help me unlock the ${selectedPlan.name} (${selectedPlan.priceLabel} one-time for ${selectedPlan.period})? It also includes a Parent Progress Advisor so you can check how I'm doing anytime.`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
+
+  const handleCheckout = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setNotice('Enter a valid email address above so Paystack can send your receipt.');
+      return;
+    }
+    setLoading(true);
+    setNotice('');
+    try {
+      const res = await fetch('/api/payments/initialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planId: selectedPlan.id,
+          email: cleanEmail,
+          userId: user?.id || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.authorizationUrl) {
+        setNotice(data?.error || 'Could not start Paystack checkout right now.');
+        return;
+      }
+      window.location.href = data.authorizationUrl;
+    } catch {
+      setNotice('Could not reach the payment server. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Passmark Pro Plans">
+      <div className="drawer-sheet drawer-sheet--parent" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <div className="sheet-handle-wrap" aria-hidden="true">
+            <span className="sheet-handle" />
+          </div>
+          <div className="sheet-title-row">
+            <div className="sheet-title-group">
+              <Crown size={18} color="#d97724" />
+              <strong className="sheet-title">Unlock Passmark Pro</strong>
+            </div>
+            <button type="button" className="pill-btn" onClick={onClose} aria-label="Close plans">
+              <X size={16} /> Close
+            </button>
+          </div>
+        </div>
+
+        <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {PASSMARK_PLANS.map((plan) => {
+              const active = plan.id === selectedId;
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(plan.id);
+                    setNotice('');
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: active ? '2px solid var(--jamb)' : '1px solid var(--border)',
+                    background: active ? 'var(--jamb-soft)' : 'var(--surface)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text)' }}>
+                      {plan.name}{' '}
+                      {plan.badge && (
+                        <span
+                          style={{
+                            marginLeft: 6,
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: 99,
+                            background: 'var(--neco)',
+                            color: '#fff',
+                          }}
+                        >
+                          {plan.badge}
+                        </span>
+                      )}
+                    </span>
+                    <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--jamb)', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
+                      {plan.priceLabel}
+                      <span style={{ fontSize: '0.74rem', fontWeight: 500, color: '#475569', fontFamily: 'var(--font-sans)' }}> / {plan.period}</span>
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '0.8rem', color: '#475569' }}>{plan.note}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            style={{
+              background: 'var(--bg)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: '12px 14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            {PRO_PERKS.map((perk) => (
+              <div key={perk} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: '#334155' }}>
+                <Check size={14} color="#1b6b4a" />
+                <span>{perk}</span>
+              </div>
+            ))}
+          </div>
+
+          {notice && (
+            <div style={{ fontSize: '0.82rem', color: '#1b6b4a', background: '#f0f7f4', padding: '10px 12px', borderRadius: 10 }}>
+              {notice}
+            </div>
+          )}
+
+          <input
+            type="email"
+            className="chat-input"
+            style={{ width: '100%' }}
+            placeholder="Your email for Paystack receipt"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+
+          <button type="button" className="primary-btn" style={{ width: '100%' }} onClick={handleCheckout} disabled={loading}>
+            {loading ? 'Opening Paystack...' : `Pay ${selectedPlan.priceLabel} with Paystack`}
+          </button>
+
+          <a
+            href={buildParentWhatsAppUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="secondary-btn"
+            style={{ width: '100%', textAlign: 'center', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+          >
+            <MessageCircle size={16} color="#1b6b4a" /> Ask Mum / Dad to Pay via WhatsApp
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

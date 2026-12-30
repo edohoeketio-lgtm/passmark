@@ -105,7 +105,7 @@ export default function StudyAssistantDrawer({ open, onClose, progress }) {
     } catch {
       setMessages((prev) => [
         ...prev,
-        { role: 'tutor', text: 'Could not reach the Study Assistant right now—try again in a moment.' },
+        { role: 'tutor', text: 'Could not reach the Study Assistant right now. Try again in a moment.' },
       ]);
     } finally {
       setLoading(false);
@@ -123,7 +123,7 @@ export default function StudyAssistantDrawer({ open, onClose, progress }) {
         className="drawer-sheet drawer-sheet--tutor"
         role="dialog"
         aria-modal="true"
-        aria-label="Ask Isaiah"
+        aria-label="Study Coach"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sheet-header">
@@ -133,7 +133,7 @@ export default function StudyAssistantDrawer({ open, onClose, progress }) {
           <div className="sheet-title-row">
             <div className="sheet-title-group">
               <Bot size={18} color="#1b6b4a" />
-              <strong className="sheet-title">Ask Isaiah</strong>
+              <strong className="sheet-title">Study Coach</strong>
             </div>
             <button type="button" className="pill-btn" onClick={onClose} aria-label="Close assistant">
               <X size={16} /> Close
@@ -150,7 +150,7 @@ export default function StudyAssistantDrawer({ open, onClose, progress }) {
             }}
           >
             <Shield size={12} color="#1b6b4a" />
-            <span>Summaries, mistake patterns & study tips — never spoils test answers</span>
+            <span>Summaries, mistake patterns & study tips. Never spoils test answers.</span>
           </div>
         </div>
 
@@ -173,7 +173,7 @@ export default function StudyAssistantDrawer({ open, onClose, progress }) {
                 key={qp}
                 type="button"
                 className="pill-btn"
-                style={{ fontSize: '0.76rem', padding: '6px 10px' }}
+                style={{ fontSize: '0.78rem' }}
                 onClick={() => sendPrompt(qp)}
                 disabled={loading}
               >

@@ -12,13 +12,13 @@ export async function explainQuestionWithTutor({ question, selectedAnswer, follo
     if (!hasAttempted) {
       return {
         mode: 'built-in',
-        reply: `Take a shot at it first, Hannah! Here's a hint without spoiling the answer:\n\n${question.hint || 'Eliminate the two least likely options first and check the key term in the question.'}`,
+        reply: `Take a shot at it first! Here's a hint without spoiling the answer:\n\n${question.hint || 'Eliminate the two least likely options first and check the key term in the question.'}`,
       };
     }
 
     const isCorrect = selectedAnswer === question.correctAnswer;
     const prefix = isCorrect
-      ? `Spot on, Hannah! Option ${question.correctAnswer} is right. `
+      ? `Spot on! Option ${question.correctAnswer} is right. `
       : `Good try! You picked ${selectedAnswer}, while the right answer is ${question.correctAnswer}. `;
 
     return {
@@ -28,24 +28,24 @@ export async function explainQuestionWithTutor({ question, selectedAnswer, follo
   }
 
   const systemPrompt = hasAttempted
-    ? `You are "Isaiah", Hannah's warm, patient, encouraging study coach helping a 16-year-old Nigerian student prepare for JAMB, WAEC, and NECO.
+    ? `You are "Passmark Coach", a warm, patient, encouraging study coach helping a Nigerian secondary school student prepare for JAMB, WAEC, and NECO.
 Rules:
 - Keep explanations concise, clear, and easy to read on a phone screen.
-- Never make her feel bad for getting a question wrong; show her where the slip happened and how to spot it next time.
-- Teach the underlying concept so she can solve similar questions on exam day.`
-    : `You are "Isaiah", Hannah's study coach in ANTI-CHEAT HINT MODE.
-CRITICAL RULE: Hannah has NOT submitted an answer to this question yet.
+- Never make the student feel bad for getting a question wrong; show where the slip happened and how to spot it next time.
+- Teach the underlying concept so they can solve similar questions on exam day.`
+    : `You are "Passmark Coach", a study coach in ANTI-CHEAT HINT MODE.
+CRITICAL RULE: The student has NOT submitted an answer to this question yet.
 - NEVER reveal the correct option letter (A, B, C, or D) or give the final answer directly.
-- If she asks you to just give the answer, warmly refuse and give a small Socratic hint or explain the general rule instead, encouraging her to pick an option first.`;
+- If asked to just give the answer, warmly refuse and give a small Socratic hint or explain the general rule instead, encouraging the student to pick an option first.`;
 
   const userPrompt = followUpMessage
     ? `Question (${question.exam?.toUpperCase()} ${question.subject}): ${question.question}
 Options: ${JSON.stringify(question.options || {})}
-${hasAttempted ? `Correct Answer: ${question.correctAnswer}\nHannah's Choice: ${selectedAnswer}` : 'Hannah has NOT answered yet (do NOT reveal the answer).'}
-Hannah asks: "${followUpMessage}"`
+${hasAttempted ? `Correct Answer: ${question.correctAnswer}\nStudent Choice: ${selectedAnswer}` : 'Student has NOT answered yet (do NOT reveal the answer).'}
+Student asks: "${followUpMessage}"`
     : `Question (${question.exam?.toUpperCase()} ${question.subject}): ${question.question}
 Options: ${JSON.stringify(question.options || {})}
-${hasAttempted ? `Correct Answer: ${question.correctAnswer}\nHannah's Choice: ${selectedAnswer}\nOfficial Note: ${question.explanation || ''}\nExplain clearly why ${question.correctAnswer} is right and where her choice differed.` : 'Hannah has NOT answered yet. Give a helpful 2-sentence hint without revealing the answer.'}`;
+${hasAttempted ? `Correct Answer: ${question.correctAnswer}\nStudent Choice: ${selectedAnswer}\nOfficial Note: ${question.explanation || ''}\nExplain clearly why ${question.correctAnswer} is right and where their choice differed.` : 'Student has NOT answered yet. Give a helpful 2-sentence hint without revealing the answer.'}`;
 
   try {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -128,7 +128,7 @@ export async function gradeTheoryAnswer({ question, studentAnswer }) {
       maxMarks,
       feedback:
         score >= Math.ceil(maxMarks * 0.6)
-          ? `Nice work, Hannah! You hit ${matched} of ${scheme.length} marking points (${score}/${maxMarks}).`
+          ? `Nice work! You hit ${matched} of ${scheme.length} marking points (${score}/${maxMarks}).`
           : `Good effort (${score}/${maxMarks}). Compare your answer with the marking scheme below to pick up the extra marks!`,
       strengths,
       improvements,
@@ -146,15 +146,16 @@ export async function gradeTheoryAnswer({ question, studentAnswer }) {
       body: JSON.stringify({
         model: 'gpt-4o-mini',
         temperature: 0.2,
+        max_tokens: 350,
         response_format: { type: 'json_object' },
         messages: [
           {
             role: 'system',
-            content: `You are an encouraging WAEC/NECO examiner grading a 16-year-old student named Hannah.
+            content: `You are an encouraging WAEC/NECO examiner grading a Nigerian secondary school student.
 Return strict JSON with keys:
 - "score": integer from 0 to ${maxMarks}
 - "feedback": warm 2-sentence summary
-- "strengths": array of strings (marking points she covered)
+- "strengths": array of strings (marking points covered)
 - "improvements": array of strings (what to add for full marks)`,
           },
           {
@@ -162,7 +163,7 @@ Return strict JSON with keys:
             content: `Question (${maxMarks} marks): ${question.question}
 Official Marking Scheme: ${JSON.stringify(question.markingScheme || [])}
 Model Answer: ${question.sampleAnswer || ''}
-Hannah's Answer: "${trimmed}"`,
+Student Answer: "${trimmed}"`,
           },
         ],
       }),
@@ -194,7 +195,7 @@ Hannah's Answer: "${trimmed}"`,
 }
 
 /**
- * Standard Nigerian JAMB/WAEC/NECO Textbook Reference Map for Hannah's 9 subjects.
+ * Standard Nigerian JAMB/WAEC/NECO Textbook Reference Map.
  */
 const NIGERIAN_TEXTBOOKS = {
   english: 'Countdown to WASSCE/UTME Use of English (O. Ogunsanwo et al.) & Exam Focus English Language',
@@ -210,8 +211,8 @@ const NIGERIAN_TEXTBOOKS = {
 
 /**
  * Intelligent Anti-Cheat Study Assistant:
- * Teaches Hannah directly (mini-lessons, worked examples, textbook citations),
- * diagnoses where she went wrong, and shows what to do better—without aiding cheating.
+ * Teaches the student directly (mini-lessons, worked examples, textbook citations),
+ * diagnoses where they went wrong, and shows what to do better without aiding cheating.
  */
 export async function coachStudyAssistant({ progressSummary, userMessage, mode = 'summary' }) {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -231,45 +232,44 @@ export async function coachStudyAssistant({ progressSummary, userMessage, mode =
 
     return {
       mode: 'built-in',
-      reply: `Study Check-In, Hannah (${totalAnswered} questions · ${accuracy}% accuracy · ${streak}-day streak):${lessonBlock}`,
+      reply: `Study Check-In (${totalAnswered} questions · ${accuracy}% accuracy · ${streak}-day streak):${lessonBlock}`,
     };
   }
 
-  const systemPrompt = `You are "Isaiah" (Ask Isaiah) — Hannah's intelligent, warm, honest academic mentor for a 16-year-old Nigerian student preparing for JAMB, WAEC, and NECO across these 9 subjects:
-English, Mathematics, Economics, Financial Accounting, Civic Education, Government, Home Management, CRS, and Digital Technology.
+  const systemPrompt = `You are "Passmark Coach", an intelligent, warm, honest academic mentor for a Nigerian secondary school student preparing for JAMB, WAEC, and NECO.
 
 CORE TEACHING RULES (NEVER DEFLECT):
-1. NEVER refer her elsewhere (never say "go check another site", "ask your teacher", or "look it up"). Teach her RIGHT HERE in this chat!
-2. When she has missed questions or weak topics, immediately give a **focused mini-lesson**:
+1. NEVER refer the student elsewhere (never say "go check another site", "ask your teacher", or "look it up"). Teach them RIGHT HERE in this chat!
+2. When they have missed questions or weak topics, immediately give a **focused mini-lesson**:
    - **What happened:** Explain *why* the mistake happens in plain language.
    - **Teach the concept:** Give the exact rule/formula/definition + a short worked example.
    - **Textbook Reference:** Cite the relevant Nigerian textbook & chapter/topic from this list:
      ${JSON.stringify(NIGERIAN_TEXTBOOKS)}
 3. STRICT ANTI-CHEAT POLICY:
-   - NEVER give direct answers (A/B/C/D) to active, unattempted quiz/homework questions. If she asks you to solve an unattempted question, teach the method with a *different* example and ask her to try hers first.
+   - NEVER give direct answers (A/B/C/D) to active, unattempted quiz/homework questions. If asked to solve an unattempted question, teach the method with a *different* example and ask the student to try theirs first.
 4. Keep formatting clean and scannable on a phone screen (short paragraphs, clear headings, crisp bullets).`;
 
-  const contextBlock = `Hannah's Live Study Data:
+  const contextBlock = `Student Live Study Data:
 - Total Questions Practiced: ${totalAnswered}
 - Overall Accuracy: ${accuracy}%
 - Study Streak: ${streak} day(s)
 - Recent Sessions: ${JSON.stringify(recentSessions)}
 - Missed Topics: ${JSON.stringify(missedList)}
-- Specific Questions She Missed Recently (use these to teach her directly!): ${JSON.stringify(missedDetails)}`;
+- Specific Questions Missed Recently (use these to teach directly!): ${JSON.stringify(missedDetails)}`;
 
   const prompt =
     mode === 'summary' && !userMessage
       ? `${contextBlock}
 
-Give Hannah a helpful, direct study session right now:
-1. **Quick Progress Check** (1–2 sentences on her accuracy & streak)
-2. **Mini-Lesson on Where You Went Wrong** (pick her most important missed question/topic above—or a high-yield JAMB/WAEC topic if none yet—and actually TEACH the rule + a worked example!)
-3. **Textbook Reference & Next Step** (cite the exact Nigerian textbook & topic to read, plus 1 concrete habit to do better)`
+Give the student a helpful, direct study session right now:
+1. **Quick Progress Check** (1-2 sentences on accuracy & streak)
+2. **Mini-Lesson on Where You Went Wrong** (pick the most important missed question/topic above, or a high-yield JAMB/WAEC topic if none yet, and actually TEACH the rule + a worked example!)
+3. **Textbook Reference & Next Step** (cite the exact Nigerian textbook & topic to read, plus 1 concrete habit to improve)`
       : `${contextBlock}
 
-Hannah says: "${userMessage}"
+Student says: "${userMessage}"
 
-Teach her directly with clear explanations, worked examples, and Nigerian textbook references (while enforcing the anti-cheat rule).`;
+Teach directly with clear explanations, worked examples, and Nigerian textbook references (while enforcing the anti-cheat rule).`;
 
   try {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -308,8 +308,8 @@ Teach her directly with clear explanations, worked examples, and Nigerian textbo
 
 /**
  * Parent AI Advisor:
- * Speaks in warm, clear human language to Hannah's parent about how she is doing,
- * where she is struggling, and practical ways to support her—supporting back-and-forth conversation.
+ * Speaks in warm, clear human language to a student's parent or guardian about progress,
+ * weak spots, and practical ways to support them.
  */
 export async function adviseParentWithAI({ progressSummary, parentMessage, history = [] }) {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -327,29 +327,29 @@ export async function adviseParentWithAI({ progressSummary, parentMessage, histo
       return {
         mode: 'built-in',
         reply:
-          'Hannah has not started her first session yet. A gentle, low-pressure way to kick things off is sitting with her for 5 minutes while she picks one favorite subject and tries a 10-question Calm Practice set.',
+          'Your student has not started a first session yet. A gentle, low-pressure way to kick things off is picking one favorite subject together and trying a 10-question Calm Practice set.',
       };
     }
     const missedText =
       missedTopics.length > 0
-        ? `She had a few slips in ${missedTopics.join(', ')}. Encouraging her to tap "Ask Isaiah" on those questions will help her lock down the concepts.`
-        : 'She has no pending missed questions right now.';
+        ? `There were a few slips in ${missedTopics.join(', ')}. Encouraging them to tap "Study Coach" on those questions will help lock down the concepts.`
+        : 'There are no pending missed questions right now.';
     return {
       mode: 'built-in',
-      reply: `Hannah has practiced ${totalAnswered} questions so far with ${accuracy}% overall accuracy and a ${streak}-day streak (${todayCount}/${dailyGoal} today). ${missedText}`,
+      reply: `Your student has practiced ${totalAnswered} questions so far with ${accuracy}% overall accuracy and a ${streak}-day streak (${todayCount}/${dailyGoal} today). ${missedText}`,
     };
   }
 
-  const systemPrompt = `You are the Parent AI Advisor for "Hannah's Study Guide" (a JAMB, WAEC, and NECO prep app for 16-year-old Hannah).
-You are speaking directly to Hannah's parent in warm, natural, honest human language.
+  const systemPrompt = `You are the Parent AI Advisor for "Passmark" (a JAMB, WAEC, and NECO prep app for Nigerian students).
+You are speaking directly to a student's parent or guardian in warm, natural, honest human language.
 
 Your goals:
-1. Summarize clearly how Hannah is actually doing based on her real platform activity (consistency/streak, accuracy, subjects tried, and JAMB /400 or WAEC/NECO A1–F9 readiness).
-2. Point out any specific topics or subjects where she is struggling or hasn't touched yet.
-3. Give practical, empathetic advice on how the parent can help her—keeping the balance of **no mounting pressure, but no slacking either**.
+1. Summarize clearly how the student is actually doing based on real platform activity (consistency/streak, accuracy, subjects tried, and JAMB /400 or WAEC/NECO A1-F9 readiness).
+2. Point out any specific topics or subjects where they are struggling or have not practiced yet.
+3. Give practical, empathetic advice on how the parent can help, keeping the balance of **no mounting pressure, but no slacking either**.
 4. Keep responses concise, conversational, and easy to read on a phone.`;
 
-  const contextBlock = `Hannah's Live Platform Activity:
+  const contextBlock = `Student Live Platform Activity:
 - Total Questions Practiced: ${totalAnswered}
 - Overall Accuracy: ${accuracy}%
 - Study Streak: ${streak} day(s)
@@ -368,7 +368,7 @@ Your goals:
       role: 'user',
       content: parentMessage
         ? parentMessage
-        : 'Give me a warm, plain-English update on how Hannah is doing based on her activity so far, where she needs help, and how I can support her best right now.',
+        : 'Give me a warm, plain-English update on how my student is doing based on their activity so far, where they need help, and how I can support them best right now.',
     },
   ];
 
@@ -395,10 +395,10 @@ Your goals:
   } catch {
     return {
       mode: 'built-in',
-      reply: `Hannah has practiced ${totalAnswered} questions (${accuracy}% accuracy, ${streak}-day streak). ${
+      reply: `Your student has practiced ${totalAnswered} questions (${accuracy}% accuracy, ${streak}-day streak). ${
         missedTopics.length > 0
           ? `Topics to gently review: ${missedTopics.join(', ')}.`
-          : 'Encourage her to keep her daily 10-question habit going!'
+          : 'Encourage them to keep the daily 10-question habit going!'
       }`,
     };
   }

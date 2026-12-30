@@ -75,7 +75,7 @@ export default function TutorDrawer({ open, onClose, question, selectedAnswer })
   };
 
   return (
-    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Ask Isaiah">
+    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Passmark Coach">
       <div className="drawer-sheet drawer-sheet--tutor" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <div className="sheet-handle-wrap" aria-hidden="true">
@@ -84,7 +84,7 @@ export default function TutorDrawer({ open, onClose, question, selectedAnswer })
           <div className="sheet-title-row">
             <div className="sheet-title-group">
               <Sparkles size={18} color="#d97724" />
-              <strong className="sheet-title">Ask Isaiah</strong>
+              <strong className="sheet-title">Passmark Coach</strong>
             </div>
             <button type="button" className="pill-btn" onClick={onClose} aria-label="Close tutor">
               <X size={16} /> Close

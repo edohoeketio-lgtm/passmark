@@ -1,6 +1,6 @@
 import { get, put } from '@vercel/blob';
 
-const STATE_PATH = 'hannah-state.json';
+const STATE_PATH = 'passmark-state.json';
 
 function hasBlobToken() {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());

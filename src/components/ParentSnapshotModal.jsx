@@ -52,7 +52,7 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
       .catch(() => {
         if (!cancelled) {
           setAdvisorMessages([
-            { role: 'advisor', text: 'Ask me anything about how Hannah is doing or how to support her!' },
+            { role: 'advisor', text: 'Ask me anything about how your student is doing or how to support them!' },
           ]);
         }
       })
@@ -86,11 +86,10 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
       if (data.ok) {
         setUnlocked(true);
       } else {
-        setError('Incorrect PIN. (Default is 2026 unless changed in .env)');
+        setError('Incorrect Parent PIN. Please try again.');
       }
     } catch {
-      if (pin === '2026') setUnlocked(true);
-      else setError('Could not verify PIN.');
+      setError('Could not verify PIN right now. Please check your connection.');
     }
   };
 
@@ -119,7 +118,7 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
     } catch {
       setAdvisorMessages((prev) => [
         ...prev,
-        { role: 'advisor', text: 'Could not reach the Parent Advisor right now—try again in a moment.' },
+        { role: 'advisor', text: 'Could not reach the Parent Advisor right now. Try again in a moment.' },
       ]);
     } finally {
       setAdvisorLoading(false);
@@ -161,7 +160,7 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
           {!unlocked ? (
             <form className="parent-pin-form" onSubmit={handleUnlock}>
               <p className="parent-pin-hint">
-                Enter your 4-digit Parent PIN to view Hannah's consistency, pass readiness, and chat with your Parent AI Advisor.
+                Enter your Parent PIN to view study consistency, exam readiness, and chat with the Parent AI Advisor.
               </p>
               <div className="parent-pin-row">
                 <input
@@ -169,7 +168,8 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
                   inputMode="numeric"
                   maxLength={8}
                   className="chat-input"
-                  placeholder="Enter PIN (default: 2026)"
+                  aria-label="Parent PIN"
+                  placeholder="Enter Parent PIN"
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
                 />
@@ -218,14 +218,14 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
                     </div>
                   ))}
                   {advisorLoading && (
-                    <div className="chat-bubble tutor">Reviewing Hannah's progress...</div>
+                    <div className="chat-bubble tutor">Reviewing study progress...</div>
                   )}
                   <div ref={advisorEndRef} />
                 </div>
                 <form className="chat-form" onSubmit={handleAskAdvisor}>
                   <input
                     className="chat-input"
-                    placeholder="Ask how she's doing or how to help her..."
+                    placeholder="Ask how your student is doing or how to help them..."
                     value={advisorInput}
                     onChange={(e) => setAdvisorInput(e.target.value)}
                   />
@@ -244,7 +244,7 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
                 <div className="section-label">Recent Exam Readiness</div>
                 {Object.keys(subjectMap).length === 0 ? (
                   <p className="parent-empty-note">
-                    No completed sets yet. Once Hannah finishes a set, her JAMB /400 pace or WAEC/NECO A1–F9 grade
+                    No completed sets yet. Once a set is finished, the JAMB /400 pace or WAEC/NECO A1–F9 grade
                     will appear here.
                   </p>
                 ) : (
@@ -266,7 +266,7 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
               <div className="parent-section">
                 <div className="section-label">Tricky Topics in Quick Fix ({progress.missedQuestions.length})</div>
                 {progress.missedQuestions.length === 0 ? (
-                  <p className="parent-empty-note">All caught up — zero pending missed questions!</p>
+                  <p className="parent-empty-note">All caught up. Zero pending missed questions.</p>
                 ) : (
                   <div className="topic-chip-list">
                     {Array.from(new Set(progress.missedQuestions.map((q) => `${q.subject}: ${q.topic}`)))

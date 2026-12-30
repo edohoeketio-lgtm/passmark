@@ -33,7 +33,7 @@ export default function QuestionGridDrawer({
               <Grid3X3 size={18} color="#244b7a" />
               <strong className="sheet-title">Question Navigator</strong>
             </div>
-            <button type="button" className="pill-btn" onClick={onClose}>
+            <button type="button" className="pill-btn" onClick={onClose} aria-label="Close question navigator">
               <X size={16} /> Close
             </button>
           </div>
@@ -53,6 +53,7 @@ export default function QuestionGridDrawer({
                 <button
                   key={q.id}
                   type="button"
+                  aria-label={`Question ${idx + 1}${isAnswered ? ', answered' : ''}${isFlagged ? ', flagged' : ''}${isCurrent ? ', current' : ''}`}
                   className={`q-nav-cell ${isCurrent ? 'is-current' : ''} ${isAnswered ? 'is-answered' : ''} ${isFlagged ? 'is-flagged' : ''}`}
                   onClick={() => {
                     onSelectIndex(idx);
@@ -60,7 +61,7 @@ export default function QuestionGridDrawer({
                   }}
                 >
                   <span>{idx + 1}</span>
-                  {isFlagged && <Flag size={10} className="q-nav-flag" />}
+                  {isFlagged && <Flag size={10} className="q-nav-flag" aria-hidden="true" />}
                 </button>
               );
             })}

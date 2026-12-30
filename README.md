@@ -1,6 +1,6 @@
-# Hannah's Study Guide
+# Passmark
 
-A calm, mobile-first study companion for **JAMB (UTME)**, **WAEC (WASSCE)**, and **NECO (SSCE)**—built as a gift for Hannah.
+A calm, mobile-first **JAMB (UTME)**, **WAEC (WASSCE)**, and **NECO (SSCE)** study platform for Nigerian students.
 
 ## Features
 - **Zero-Friction Entry:** Pick **JAMB**, **WAEC**, or **NECO** → pick a subject → start studying in 2 taps.
@@ -15,7 +15,7 @@ A calm, mobile-first study companion for **JAMB (UTME)**, **WAEC (WASSCE)**, and
 - **AI Study Coach & Theory Grader:**
   - Step-by-step explanations and follow-up Q&A (`OpenAI gpt-4o-mini` when `OPENAI_API_KEY` is set, with a built-in fallback).
   - WAEC/NECO Paper II Essay/Theory grading against marking schemes.
-- **Discreet Parent Progress Snapshot:** PIN-protected (`2026` default) view of Hannah's streak, accuracy, subject readiness, and weak topics.
+- **Parent Progress Snapshot:** PIN-protected view (configured via `PARENT_PIN`) of study streak, accuracy, subject readiness, and weak topics.
 
 ## Setup & Running Locally
 ```bash
@@ -30,7 +30,7 @@ npm run dev
 ### Optional API Keys (`.env`)
 - `OPENAI_API_KEY`: Unlocks live conversational AI tutoring & AI essay grading.
 - `ALOC_API_KEY`: Connects to [ALOC Station](https://aloc.com.ng) for thousands of additional live past questions.
-- `PARENT_PIN`: Custom 4-digit PIN for the Parent Progress Snapshot (defaults to `2026`).
+- `PARENT_PIN`: Custom PIN for the Parent Progress Snapshot.
 
 ## Production Build
 ```bash

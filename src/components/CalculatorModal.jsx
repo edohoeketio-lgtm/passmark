@@ -64,7 +64,7 @@ export default function CalculatorModal({ open, onClose }) {
               <Calculator size={18} color="#1b6b4a" />
               <strong className="sheet-title">CBT Calculator</strong>
             </div>
-            <button type="button" className="pill-btn" onClick={onClose}>
+            <button type="button" className="pill-btn" onClick={onClose} aria-label="Close calculator">
               <X size={16} /> Close
             </button>
           </div>
@@ -75,16 +75,29 @@ export default function CalculatorModal({ open, onClose }) {
             {expr}
           </div>
           <div className="calc-grid">
-            {KEYS.flat().map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={`calc-key ${k === '=' ? 'is-eq' : ''} ${['+', '-', '×', '÷'].includes(k) ? 'is-op' : ''} ${k === '0' ? 'is-wide' : ''}`}
-                onClick={() => handleKey(k)}
-              >
-                {k === '⌫' ? <Delete size={17} /> : k}
-              </button>
-            ))}
+            {KEYS.flat().map((k) => {
+              const labelMap = {
+                C: 'Clear',
+                '⌫': 'Backspace',
+                '÷': 'Divide',
+                '×': 'Multiply',
+                '-': 'Subtract',
+                '+': 'Add',
+                '=': 'Equals',
+                '.': 'Decimal point',
+              };
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-label={labelMap[k] || k}
+                  className={`calc-key ${k === '=' ? 'is-eq' : ''} ${['+', '-', '×', '÷'].includes(k) ? 'is-op' : ''} ${k === '0' ? 'is-wide' : ''}`}
+                  onClick={() => handleKey(k)}
+                >
+                  {k === '⌫' ? <Delete size={17} aria-hidden="true" /> : k}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

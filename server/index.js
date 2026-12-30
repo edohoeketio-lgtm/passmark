@@ -12,6 +12,14 @@ import { evaluateSession } from './services/gradingService.js';
 import { fetchAlocQuestions } from './services/alocService.js';
 import { explainQuestionWithTutor, gradeTheoryAnswer, coachStudyAssistant, adviseParentWithAI } from './services/tutorService.js';
 import { loadCloudState, saveCloudState } from './services/cloudSyncService.js';
+import { getActiveSubscription, getAuthUser, getSupabaseAdmin } from './services/supabaseService.js';
+import { handlePaystackInit, handlePaystackWebhook } from './routes/paystackRoutes.js';
+import {
+  handleAdminGrantPro,
+  handleAdminOverview,
+  handleAdminRevokePro,
+  isUserAdmin,
+} from './routes/adminRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,7 +28,7 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const HANNAH_SUBJECTS = [
+const CATALOG_SUBJECTS = [
   { slug: 'english', name: 'English Language', track: 'Core', icon: '📖', exams: ['jamb', 'waec', 'neco'] },
   { slug: 'mathematics', name: 'Mathematics', track: 'Core', icon: '📐', exams: ['jamb', 'waec', 'neco'] },
   { slug: 'civic-education', name: 'Civic Education', track: 'Core', icon: '🏛️', exams: ['waec', 'neco'] },
@@ -49,7 +57,35 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
-app.use(express.json());
+app.use(
+  express.json({
+    limit: '64kb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
+
+// Lightweight per-IP rate limiter for AI endpoints (replace with Upstash Redis in multi-region prod)
+const aiRateMap = new Map();
+function aiRateLimit(req, res, next) {
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'local';
+  const now = Date.now();
+  const windowMs = 60_000;
+  const maxPerMin = 20;
+  const entry = aiRateMap.get(ip) || { count: 0, start: now };
+  if (now - entry.start > windowMs) {
+    entry.count = 1;
+    entry.start = now;
+  } else {
+    entry.count += 1;
+  }
+  aiRateMap.set(ip, entry);
+  if (entry.count > maxPerMin) {
+    return res.status(429).json({ error: 'Too many tutor requests. Please wait a minute and try again.' });
+  }
+  next();
+}
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -57,9 +93,32 @@ app.get('/api/health', (_req, res) => {
     openaiConfigured: Boolean(process.env.OPENAI_API_KEY?.trim()),
     alocConfigured: Boolean(process.env.ALOC_API_KEY?.trim()),
     cloudSyncEnabled: Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()),
+    supabaseConfigured: Boolean(process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
+    paystackConfigured: Boolean(process.env.PAYSTACK_SECRET_KEY?.trim()),
     curatedCount: ALL_QUESTIONS.length,
   });
 });
+
+app.get('/api/me/entitlement', async (req, res) => {
+  const user = await getAuthUser(req);
+  if (!user) return res.json({ authenticated: false, isPro: false, isAdmin: false, subscription: null });
+  const [sub, admin] = await Promise.all([getActiveSubscription(user.id), isUserAdmin(user)]);
+  return res.json({
+    authenticated: true,
+    userId: user.id,
+    email: user.email,
+    isPro: Boolean(sub),
+    isAdmin: admin,
+    subscription: sub,
+  });
+});
+
+app.get('/api/admin/overview', handleAdminOverview);
+app.post('/api/admin/grant-pro', handleAdminGrantPro);
+app.post('/api/admin/revoke-pro', handleAdminRevokePro);
+
+app.post('/api/payments/initialize', handlePaystackInit);
+app.post('/api/webhooks/paystack', handlePaystackWebhook);
 
 app.get('/api/sync', async (_req, res) => {
   const result = await loadCloudState();
@@ -101,7 +160,7 @@ app.get('/api/subjects', (_req, res) => {
     const key = `${q.exam}:${q.subject}`;
     counts[key] = (counts[key] || 0) + 1;
   }
-  res.json({ subjects: HANNAH_SUBJECTS, counts });
+  res.json({ subjects: CATALOG_SUBJECTS, counts });
 });
 
 app.get('/api/questions', async (req, res) => {
@@ -159,7 +218,7 @@ app.post('/api/grade-session', (req, res) => {
   res.json(result);
 });
 
-app.post('/api/tutor/explain', async (req, res) => {
+app.post('/api/tutor/explain', aiRateLimit, async (req, res) => {
   const { question, selectedAnswer, followUpMessage } = req.body || {};
   if (!question) {
     return res.status(400).json({ error: 'Missing question payload' });
@@ -168,7 +227,7 @@ app.post('/api/tutor/explain', async (req, res) => {
   res.json(result);
 });
 
-app.post('/api/tutor/grade-theory', async (req, res) => {
+app.post('/api/tutor/grade-theory', aiRateLimit, async (req, res) => {
   const { question, studentAnswer } = req.body || {};
   if (!question) {
     return res.status(400).json({ error: 'Missing question payload' });
@@ -177,13 +236,13 @@ app.post('/api/tutor/grade-theory', async (req, res) => {
   res.json(result);
 });
 
-app.post('/api/assistant/coach', async (req, res) => {
+app.post('/api/assistant/coach', aiRateLimit, async (req, res) => {
   const { progressSummary, userMessage, mode } = req.body || {};
   const result = await coachStudyAssistant({ progressSummary, userMessage, mode });
   res.json(result);
 });
 
-app.post('/api/parent/advisor', async (req, res) => {
+app.post('/api/parent/advisor', aiRateLimit, async (req, res) => {
   const { progressSummary, parentMessage, history } = req.body || {};
   const result = await adviseParentWithAI({ progressSummary, parentMessage, history });
   res.json(result);
@@ -207,7 +266,7 @@ app.get('*', (req, res, next) => {
 
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
-    console.log(`Hannah's Study Guide API running on http://localhost:${PORT} (${ALL_QUESTIONS.length} curated questions loaded)`);
+    console.log(`Passmark API running on http://localhost:${PORT} (${ALL_QUESTIONS.length} curated questions loaded)`);
   });
 }
 

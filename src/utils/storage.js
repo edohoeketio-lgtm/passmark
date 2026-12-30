@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'hannahs_study_guide_v1';
+const STORAGE_KEY = 'passmark_progress_v1';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -124,7 +124,27 @@ export async function fetchCloudSync() {
   }
 }
 
-const CALENDAR_KEY = 'hannahs_study_calendar_v1';
+const CALENDAR_KEY = 'passmark_calendar_v1';
+const PROFILE_KEY = 'passmark_profile_v1';
+
+export function loadProfile() {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function saveProfile(profile) {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // ignore quota errors
+  }
+  return profile;
+}
 
 const EMPTY_WEEK = {
   Mon: [],

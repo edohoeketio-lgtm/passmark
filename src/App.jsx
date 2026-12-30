@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,13 +8,17 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Crown,
   Flag,
   Flame,
   Grid3X3,
   Lightbulb,
+  MoreHorizontal,
   RotateCcw,
+  Settings2,
   ShieldCheck,
   Sparkles,
+  User,
   Wrench,
 } from 'lucide-react';
 import MathText from './components/MathText.jsx';
@@ -24,7 +28,21 @@ import StudyCalendarView from './components/StudyCalendarView.jsx';
 import ParentSnapshotModal from './components/ParentSnapshotModal.jsx';
 import CalculatorModal from './components/CalculatorModal.jsx';
 import QuestionGridDrawer from './components/QuestionGridDrawer.jsx';
-import { fetchCloudSync, loadProgress, recordQuestionAttempt, recordSessionResult, resetProgress } from './utils/storage.js';
+import OnboardingModal from './components/OnboardingModal.jsx';
+import PricingModal from './components/PricingModal.jsx';
+import AuthModal from './components/AuthModal.jsx';
+import AdminModal from './components/AdminModal.jsx';
+import { supabase } from './utils/supabaseClient.js';
+import { fetchSupabaseProfile, syncProfileStats } from './utils/supabaseSync.js';
+import {
+  fetchCloudSync,
+  loadProfile,
+  loadProgress,
+  recordQuestionAttempt,
+  recordSessionResult,
+  resetProgress,
+  saveProfile,
+} from './utils/storage.js';
 
 const EXAMS = [
   {
@@ -76,6 +94,90 @@ export default function App() {
   const [tutorOpen, setTutorOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [parentOpen, setParentOpen] = useState(false);
+  const [profile, setProfile] = useState(() => loadProfile());
+  const [onboardingOpen, setOnboardingOpen] = useState(() => !loadProfile());
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [authUser, setAuthUser] = useState(null);
+  const isAdmin = (authUser?.email || '').trim().toLowerCase() === 'edohoeketio@gmail.com';
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const menuRef = useRef(null);
+  const feedbackRef = useRef(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      const u = data?.session?.user || null;
+      setAuthUser(u);
+      if (u) {
+        fetchSupabaseProfile(u.id).then((row) => {
+          if (row?.first_name) {
+            const next = {
+              firstName: row.first_name,
+              targetExam: row.target_exam || 'jamb',
+              targetScore: row.target_score || 250,
+              examYear: row.exam_year || '2027',
+              email: u.email,
+            };
+            saveProfile(next);
+            setProfile(next);
+          }
+        });
+      }
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUser(session?.user || null);
+    });
+    return () => listener?.subscription?.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!authUser?.id) return;
+    syncProfileStats(authUser.id, progress, profile);
+  }, [authUser?.id, progress.totalAnswered, progress.streak, profile?.firstName]);
+
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
+  // Close Home menu popover on outside click
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [menuOpen]);
+
+  // Global Escape handler for modals, drawers, and menu popover
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (menuOpen) setMenuOpen(false);
+      else if (tutorOpen) setTutorOpen(false);
+      else if (assistantOpen) setAssistantOpen(false);
+      else if (parentOpen) setParentOpen(false);
+      else if (calcOpen) setCalcOpen(false);
+      else if (gridOpen) setGridOpen(false);
+      else if (pricingOpen) setPricingOpen(false);
+      else if (authOpen) setAuthOpen(false);
+      else if (adminOpen) setAdminOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen, tutorOpen, assistantOpen, parentOpen, calcOpen, gridOpen, pricingOpen, authOpen, adminOpen]);
   const [flagged, setFlagged] = useState({});
   const [gridOpen, setGridOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
@@ -107,14 +209,53 @@ export default function App() {
     });
   }, [parentOpen]);
 
-  // Optional calm countdown in Exam Simulation Mode
+  // Optional calm countdown in Exam Simulation Mode (auto-submits when time runs out)
   useEffect(() => {
-    if (screen !== 'study' || studyMode !== 'exam' || secondsLeft <= 0) return;
+    if (screen !== 'study' || studyMode !== 'exam') return;
+    if (secondsLeft <= 0) {
+      if (questions.length > 0) finishSession();
+      return;
+    }
     const id = setInterval(() => {
       setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => clearInterval(id);
-  }, [screen, studyMode, secondsLeft]);
+  }, [screen, studyMode, secondsLeft, questions.length]);
+
+  // Real JAMB CBT Keyboard Shortcuts (A-D select, N/Right next, P/Left prev, R flag, S submit)
+  useEffect(() => {
+    if (screen !== 'study' || tutorOpen || assistantOpen || parentOpen || calcOpen || gridOpen || pricingOpen) return;
+    const onKeyDown = (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toUpperCase();
+      const q = questions[currentIndex];
+      if (!q) return;
+
+      if (q.type !== 'theory' && ['A', 'B', 'C', 'D'].includes(key)) {
+        e.preventDefault();
+        handleSelectOption(key);
+      } else if (key === 'N' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (studyMode === 'exam' || revealed[q.id]) handleNext();
+      } else if (key === 'P' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setCurrentIndex((i) => Math.max(0, i - 1));
+        setShowHint(false);
+      } else if (key === 'R') {
+        e.preventDefault();
+        toggleFlagCurrent();
+      } else if (key === 'S' && studyMode === 'exam') {
+        e.preventDefault();
+        const unanswered = questions.length - Object.keys(answers).length;
+        if (unanswered === 0 || window.confirm(`You have ${unanswered} unanswered question(s). Submit exam now?`)) {
+          finishSession();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [screen, studyMode, currentIndex, questions, answers, revealed, tutorOpen, assistantOpen, parentOpen, calcOpen, gridOpen, pricingOpen]);
 
   const startSubjectSession = async (subjectObj, forcedType = null, forcedExam = null) => {
     const examToUse = forcedExam || selectedExam || 'jamb';
@@ -430,13 +571,45 @@ export default function App() {
     currentQuestion && studyMode === 'practice' && revealed[currentQuestion.id]
   );
 
+  // Smoothly keep revealed feedback visible above the sticky bottom bar on mobile
+  useEffect(() => {
+    if (!isPracticeRevealed && !theoryGrade) return;
+    const timer = setTimeout(() => {
+      feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isPracticeRevealed, theoryGrade, currentIndex]);
+
+  const progressPct = questions.length > 0 ? Math.round(((currentIndex + 1) / questions.length) * 100) : 0;
+  const formattedCounter = `${String(currentIndex + 1).padStart(2, '0')} / ${String(questions.length).padStart(2, '0')}`;
+  const isUnderlineQuestion = Boolean(currentQuestion && /underlined/i.test(currentQuestion.question || ''));
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${screen === 'study' ? 'is-study-wide' : ''}`}>
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-title">Hannah's Study Guide</span>
-          <span className="brand-sub">Calm, focused prep for JAMB · WAEC · NECO</span>
+        <div className="brand-lockup">
+          <svg
+            className="brand-mark"
+            viewBox="0 0 32 32"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect width="32" height="32" rx="8" fill="#1B6B4A" />
+            <path
+              d="M9.5 16.8l4.1 4.1 8.9-9.1"
+              stroke="#FFFFFF"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="24.5" cy="23.5" r="2.5" fill="#D97724" />
+          </svg>
+          <div className="brand">
+            <span className="brand-title">Passmark</span>
+            <span className="brand-sub">JAMB · WAEC · NECO</span>
+          </div>
         </div>
+        {!isOnline && <span className="offline-pill">Offline</span>}
         {screen !== 'home' ? (
           <button
             type="button"
@@ -446,13 +619,84 @@ export default function App() {
             <ArrowLeft size={15} /> Back
           </button>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <button type="button" className="pill-btn" onClick={() => setAssistantOpen(true)}>
-              <Bot size={15} color="#1b6b4a" /> Ask Isaiah
+          <div className="topbar-actions">
+            <button type="button" className="pill-btn" onClick={() => setAuthOpen(true)}>
+              <User size={15} color="#1b6b4a" /> {authUser ? 'Account' : 'Sign In'}
             </button>
-            <button type="button" className="pill-btn" onClick={() => setParentOpen(true)}>
-              <ShieldCheck size={15} color="#244b7a" /> Parent
-            </button>
+            <div className="topbar-menu-wrap" ref={menuRef}>
+              <button
+                type="button"
+                className="pill-btn pill-btn--icon"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="Open menu"
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+              >
+                <MoreHorizontal size={18} />
+              </button>
+              {menuOpen && (
+                <div className="topbar-menu-popover" role="menu">
+                  <button
+                    type="button"
+                    className="topbar-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setAssistantOpen(true);
+                    }}
+                  >
+                    <Bot size={16} color="#1b6b4a" /> Study Coach
+                  </button>
+                  <button
+                    type="button"
+                    className="topbar-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setPricingOpen(true);
+                    }}
+                  >
+                    <Crown size={16} color="#8f5106" /> Passmark Pro
+                  </button>
+                  <button
+                    type="button"
+                    className="topbar-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setParentOpen(true);
+                    }}
+                  >
+                    <ShieldCheck size={16} color="#244b7a" /> Parent Snapshot
+                  </button>
+                  <div className="topbar-menu-divider" />
+                  <button
+                    type="button"
+                    className="topbar-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setOnboardingOpen(true);
+                    }}
+                  >
+                    <Settings2 size={16} color="#525854" /> {profile?.firstName ? 'Edit Study Goal' : 'Set Study Goal'}
+                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="topbar-menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setAdminOpen(true);
+                      }}
+                    >
+                      <ShieldCheck size={16} color="#8f5106" /> Admin Panel
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </header>
@@ -461,13 +705,15 @@ export default function App() {
         <main className="home-main">
           <section className={`hero-card goal-card ${goalReached ? 'is-complete' : ''}`}>
             <div className="goal-header-row">
-              <h1 className="hero-greeting">Hey Hannah 👋</h1>
+              <h1 className="hero-greeting">
+                {profile?.firstName ? `Hey ${profile.firstName}` : 'Ready to study?'}
+              </h1>
               <span className={`goal-pct-pill ${goalReached ? 'is-complete' : ''}`}>{goalPct}%</span>
             </div>
             <p className="hero-sub">
               {goalReached
-                ? 'Daily goal smashed! 🎉 Steady wins add up—keep going or take a bow.'
-                : `Just ${remainingGoal} more ${remainingGoal === 1 ? 'question' : 'questions'} to hit today's calm goal.`}
+                ? 'Daily goal reached. Keep practicing or wrap up for today.'
+                : `${remainingGoal} more ${remainingGoal === 1 ? 'question' : 'questions'} to hit today's goal.`}
             </p>
             <div className="goal-row">
               <span>
@@ -477,7 +723,14 @@ export default function App() {
                 <Flame size={15} /> {progress.streak}-day streak
               </span>
             </div>
-            <div className="progress-track">
+            <div
+              className="progress-track"
+              role="progressbar"
+              aria-label="Daily study goal progress"
+              aria-valuenow={goalPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
               <div className="progress-fill" style={{ width: `${goalPct}%` }} />
             </div>
           </section>
@@ -596,13 +849,15 @@ export default function App() {
             <button
               type="button"
               className={`mode-btn ${studyMode === 'practice' ? 'active' : ''}`}
+              aria-pressed={studyMode === 'practice'}
               onClick={() => setStudyMode('practice')}
             >
-              Calm Practice (Hints + Tutor)
+              Calm Practice
             </button>
             <button
               type="button"
               className={`mode-btn ${studyMode === 'exam' ? 'active' : ''}`}
+              aria-pressed={studyMode === 'exam'}
               onClick={() => setStudyMode('exam')}
             >
               Exam Mode (Timed)
@@ -810,15 +1065,13 @@ export default function App() {
 
           {studyMode === 'exam' && (
             <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-              <button type="button" className="pill-btn" onClick={() => setGridOpen(true)}>
-                <Grid3X3 size={14} color="#244b7a" /> Grid ({currentIndex + 1}/{questions.length})
-              </button>
               <button type="button" className="pill-btn" onClick={() => setCalcOpen(true)}>
                 <Calculator size={14} color="#1b6b4a" /> Calculator
               </button>
               <button
                 type="button"
                 className="pill-btn"
+                aria-pressed={Boolean(flagged[currentQuestion.id])}
                 style={{
                   background: flagged[currentQuestion.id] ? 'var(--warn-soft)' : 'var(--surface)',
                   borderColor: flagged[currentQuestion.id] ? 'var(--warn)' : 'var(--border)',
@@ -831,34 +1084,34 @@ export default function App() {
             </div>
           )}
 
-          <div className="study-progress-wrap" aria-label={`Question ${currentIndex + 1} of ${questions.length}`}>
-            <div className="study-progress-bar">
-              {questions.map((q, idx) => {
-                const isCurrent = idx === currentIndex;
-                const isRev = studyMode === 'practice' && revealed[q.id];
-                const isCorrect = isRev && answers[q.id] === q.correctAnswer;
-                const isWrong = isRev && answers[q.id] !== q.correctAnswer;
-                const isAnswered = studyMode === 'exam' && Boolean(answers[q.id]);
-
-                const segClasses = [
-                  'study-progress-segment',
-                  isCurrent ? 'is-current' : '',
-                  isCorrect ? 'is-correct' : '',
-                  isWrong ? 'is-wrong' : '',
-                  isAnswered ? 'is-answered' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-
-                return <span key={q.id || idx} className={segClasses} />;
-              })}
+          <div className="study-progress-wrap">
+            <div className="study-progress-row">
+              <div
+                className="study-progress-continuous"
+                role="progressbar"
+                aria-label={`Question ${currentIndex + 1} of ${questions.length}`}
+                aria-valuenow={currentIndex + 1}
+                aria-valuemin={1}
+                aria-valuemax={Math.max(1, questions.length)}
+              >
+                <div className="study-progress-fill-bar" style={{ width: `${progressPct}%` }} />
+              </div>
+              <button
+                type="button"
+                className="study-progress-counter-btn"
+                onClick={() => setGridOpen(true)}
+                aria-label={`Open question navigator, currently question ${currentIndex + 1} of ${questions.length}`}
+              >
+                <Grid3X3 size={13} color="#525854" />
+                {formattedCounter}
+              </button>
             </div>
           </div>
 
           <div className="question-card">
             <div className="question-meta">
               <span className="question-meta-left">
-                {selectedExam?.toUpperCase()} · {selectedSubject?.name} ({currentIndex + 1}/{questions.length})
+                {selectedExam?.toUpperCase()} · {selectedSubject?.name}
               </span>
               {studyMode === 'exam' ? (
                 <span className="question-timer">
@@ -876,7 +1129,7 @@ export default function App() {
             </div>
 
             <div className="question-text math-content">
-              <MathText text={currentQuestion.question} />
+              <MathText text={currentQuestion.question} underlineEmphasis={isUnderlineQuestion} />
             </div>
 
             {currentQuestion.type !== 'theory' ? (
@@ -899,6 +1152,7 @@ export default function App() {
                         key={letter}
                         type="button"
                         className={`option-btn ${stateClass}`}
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectOption(letter)}
                       >
                         <span className="option-letter">{letter}</span>
@@ -911,7 +1165,7 @@ export default function App() {
                 </div>
 
                 {showHint && !revealed[currentQuestion.id] && (
-                  <div className="feedback-box review">
+                  <div className="feedback-box review" role="status" aria-live="polite">
                     <strong>Hint:</strong>{' '}
                     <div className="feedback-body math-content">
                       <MathText text={currentQuestion.hint} />
@@ -921,14 +1175,17 @@ export default function App() {
 
                 {isPracticeRevealed && (
                   <div
+                    ref={feedbackRef}
+                    role="status"
+                    aria-live="polite"
                     className={`feedback-box ${
                       answers[currentQuestion.id] === currentQuestion.correctAnswer ? 'pass' : 'review'
                     }`}
                   >
                     <strong>
                       {answers[currentQuestion.id] === currentQuestion.correctAnswer
-                        ? 'Spot on, Hannah! 🎉'
-                        : `Not quite — the answer is ${currentQuestion.correctAnswer}.`}
+                        ? 'Correct.'
+                        : `Not quite. The answer is ${currentQuestion.correctAnswer}.`}
                     </strong>
                     <div className="feedback-body math-content">
                       <MathText text={currentQuestion.explanation} />
@@ -955,7 +1212,7 @@ export default function App() {
                 )}
 
                 {theoryGrade && (
-                  <div className="feedback-box pass theory-grade-box">
+                  <div ref={feedbackRef} role="status" aria-live="polite" className="feedback-box pass theory-grade-box">
                     <strong>
                       Score: {theoryGrade.score} / {theoryGrade.maxMarks} marks
                     </strong>
@@ -983,13 +1240,28 @@ export default function App() {
             <div className="sticky-study-inner">
               {currentQuestion.type !== 'theory' ? (
                 <>
+                  {currentIndex > 0 && (
+                    <button
+                      type="button"
+                      className="secondary-btn sticky-icon-btn"
+                      aria-label="Previous question"
+                      onClick={() => {
+                        setCurrentIndex((i) => Math.max(0, i - 1));
+                        setShowHint(false);
+                      }}
+                    >
+                      <ArrowLeft size={18} />
+                    </button>
+                  )}
+
                   {studyMode === 'practice' && !revealed[currentQuestion.id] && (
                     <button
                       type="button"
                       className="secondary-btn sticky-secondary-btn"
+                      aria-pressed={showHint}
                       onClick={() => setShowHint((h) => !h)}
                     >
-                      <Lightbulb size={16} color="#d97724" /> {showHint ? 'Hide Hint' : 'Hint'}
+                      <Lightbulb size={15} color="#8f5106" /> {showHint ? 'Hide' : 'Hint'}
                     </button>
                   )}
 
@@ -999,7 +1271,7 @@ export default function App() {
                       className="secondary-btn sticky-secondary-btn"
                       onClick={() => setTutorOpen(true)}
                     >
-                      <Sparkles size={16} color="#d97724" /> Ask Isaiah
+                      <Sparkles size={15} color="#1b6b4a" /> Coach
                     </button>
                   )}
 
@@ -1007,7 +1279,16 @@ export default function App() {
                     <button
                       type="button"
                       className="secondary-btn sticky-secondary-btn"
-                      onClick={finishSession}
+                      onClick={() => {
+                        const unanswered = questions.length - Object.keys(answers).length;
+                        if (
+                          unanswered > 0 &&
+                          !window.confirm(`You have ${unanswered} unanswered question(s). Submit exam now?`)
+                        ) {
+                          return;
+                        }
+                        finishSession();
+                      }}
                     >
                       Submit ({Object.keys(answers).length}/{questions.length})
                     </button>
@@ -1019,8 +1300,7 @@ export default function App() {
                     onClick={handleNext}
                     disabled={studyMode === 'practice' && !revealed[currentQuestion.id]}
                   >
-                    {currentIndex < questions.length - 1 ? 'Next Question' : 'See If I Passed'}{' '}
-                    <ArrowRight size={16} />
+                    {currentIndex < questions.length - 1 ? 'Next' : 'Finish'} <ArrowRight size={16} />
                   </button>
                 </>
               ) : (
@@ -1028,9 +1308,10 @@ export default function App() {
                   <button
                     type="button"
                     className="secondary-btn sticky-secondary-btn"
+                    aria-pressed={showHint}
                     onClick={() => setShowHint((h) => !h)}
                   >
-                    <Lightbulb size={16} color="#d97724" /> {showHint ? 'Hide Hint' : 'Hint'}
+                    <Lightbulb size={15} color="#8f5106" /> {showHint ? 'Hide' : 'Hint'}
                   </button>
                   {!theoryGrade ? (
                     <button
@@ -1039,16 +1320,18 @@ export default function App() {
                       onClick={handleGradeTheory}
                       disabled={gradingTheory}
                     >
-                      <Sparkles size={16} /> {gradingTheory ? 'Grading...' : 'Grade My Answer'}
+                      <Sparkles size={15} /> {gradingTheory ? 'Grading...' : 'Grade'}
                     </button>
                   ) : (
                     <button type="button" className="primary-btn sticky-primary-btn" onClick={handleNext}>
-                      {currentIndex < questions.length - 1 ? 'Next Theory Question' : 'Done'}{' '}
-                      <ArrowRight size={16} />
+                      {currentIndex < questions.length - 1 ? 'Next' : 'Done'} <ArrowRight size={16} />
                     </button>
                   )}
                 </>
               )}
+            </div>
+            <div className="cbt-shortcut-hint">
+              CBT Keys: <strong>A-D</strong> select · <strong>P / N</strong> prev/next · <strong>R</strong> flag · <strong>S</strong> submit
             </div>
           </div>
         </main>
@@ -1096,34 +1379,80 @@ export default function App() {
             )}
 
             <div className="action-row verdict-actions">
-              <button
-                type="button"
-                className="secondary-btn review-missed-btn"
-                onClick={() => setAssistantOpen(true)}
-              >
-                <Bot size={15} color="#1b6b4a" /> Ask Isaiah — Summary & Tips
+              <button type="button" className="primary-btn" onClick={() => setScreen('home')}>
+                <BookOpen size={15} /> Back Home
               </button>
-              {verdict.sessionMissed?.length > 0 && (
+              {verdict.sessionMissed?.length > 0 ? (
                 <button
                   type="button"
                   className="secondary-btn review-missed-btn"
                   onClick={startSessionMissedReview}
                 >
-                  <Wrench size={15} color="#d97724" /> Review Missed Questions ({verdict.sessionMissed.length})
+                  <Wrench size={15} color="#8f5106" /> Review Missed ({verdict.sessionMissed.length})
+                </button>
+              ) : (
+                <button type="button" className="secondary-btn" onClick={() => startSubjectSession(selectedSubject)}>
+                  <RotateCcw size={15} /> Practice Again
                 </button>
               )}
-              <button type="button" className="secondary-btn" onClick={() => startSubjectSession(selectedSubject)}>
-                <RotateCcw size={15} /> Practice Again
-              </button>
-              <button type="button" className="primary-btn" onClick={() => setScreen('home')}>
-                <BookOpen size={15} /> Back Home
-              </button>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 16, paddingTop: 4 }}>
+                <button
+                  type="button"
+                  onClick={() => setAssistantOpen(true)}
+                  style={{
+                    minHeight: 44,
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    color: 'var(--jamb)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <Bot size={14} /> Study Coach Summary
+                </button>
+                {verdict.sessionMissed?.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => startSubjectSession(selectedSubject)}
+                    style={{
+                      minHeight: 44,
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                  >
+                    <RotateCcw size={14} /> Practice Again
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </main>
       )}
 
-      <footer className="footer-link">Made with ❤️ for Hannah · Daily steady wins</footer>
+      <footer className="footer-link">
+        Passmark · JAMB · WAEC · NECO Prep{' '}
+        <button
+          type="button"
+          onClick={() => setOnboardingOpen(true)}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'inherit',
+            textDecoration: 'underline',
+            cursor: 'pointer',
+            fontSize: 'inherit',
+            minHeight: 44,
+            padding: '0 8px',
+          }}
+        >
+          {profile?.firstName ? 'Edit Goal' : 'Set Goal'}
+        </button>
+      </footer>
 
       <TutorDrawer
         open={tutorOpen}
@@ -1157,6 +1486,34 @@ export default function App() {
         flagged={flagged}
         onSelectIndex={(idx) => setCurrentIndex(idx)}
       />
+
+      <OnboardingModal
+        open={onboardingOpen}
+        initialProfile={profile}
+        onClose={() => setOnboardingOpen(false)}
+        onSave={(next) => {
+          saveProfile(next);
+          setProfile(next);
+          setOnboardingOpen(false);
+        }}
+      />
+
+      <PricingModal
+        open={pricingOpen}
+        onClose={() => setPricingOpen(false)}
+        profile={profile}
+        progress={progress}
+        user={authUser}
+      />
+
+      <AuthModal
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        user={authUser}
+        onAuthSuccess={(u) => setAuthUser(u)}
+      />
+
+      <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />
     </div>
   );
 }
