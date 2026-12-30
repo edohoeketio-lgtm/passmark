@@ -28,6 +28,7 @@ export default function AuthModal({ open, onClose, user, onAuthSuccess }) {
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: window.location.origin,
             data: { first_name: firstName.trim() },
           },
         });
