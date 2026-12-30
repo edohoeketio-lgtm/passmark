@@ -280,6 +280,7 @@ export default function App() {
     };
   }, []);
 
+  const [lightboxUrl, setLightboxUrl] = useState('');
   const [flagged, setFlagged] = useState({});
   const [gridOpen, setGridOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
@@ -304,6 +305,7 @@ export default function App() {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       if (menuOpen) setMenuOpen(false);
+      else if (lightboxUrl) setLightboxUrl('');
       else if (proWelcomeOpen) setProWelcomeOpen(false);
       else if (tutorOpen) setTutorOpen(false);
       else if (assistantOpen) setAssistantOpen(false);
@@ -316,7 +318,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen, proWelcomeOpen, tutorOpen, assistantOpen, parentOpen, calcOpen, gridOpen, pricingOpen, authOpen, adminOpen]);
+  }, [menuOpen, lightboxUrl, proWelcomeOpen, tutorOpen, assistantOpen, parentOpen, calcOpen, gridOpen, pricingOpen, authOpen, adminOpen]);
 
   useEffect(() => {
     fetch('/api/subjects')
@@ -1557,6 +1559,30 @@ export default function App() {
               {getQuestionInstruction(currentQuestion)}
             </div>
 
+            {currentQuestion.passageText && (
+              <details className="passage-card" open>
+                <summary className="passage-summary">
+                  <span>Read Passage</span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Tap to collapse</span>
+                </summary>
+                <div className="passage-body math-content">
+                  <MathText text={currentQuestion.passageText} />
+                </div>
+              </details>
+            )}
+
+            {currentQuestion.imageUrl && (
+              <button
+                type="button"
+                className="question-image-btn"
+                onClick={() => setLightboxUrl(currentQuestion.imageUrl)}
+                aria-label="Zoom question diagram or image"
+              >
+                <img src={currentQuestion.imageUrl} alt="Question diagram" loading="lazy" />
+                <span className="question-image-caption">Tap image to zoom</span>
+              </button>
+            )}
+
             <div className="question-text math-content">
               <MathText text={currentQuestion.question} underlineEmphasis={isUnderlineQuestion} />
             </div>
@@ -2144,6 +2170,23 @@ export default function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {lightboxUrl && (
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Zoomed diagram"
+          onClick={() => setLightboxUrl('')}
+        >
+          <img
+            src={lightboxUrl}
+            alt="Zoomed question diagram"
+            className="lightbox-img"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
 

@@ -65,16 +65,27 @@ function normalizeRow(item, exam, subject, fallbackIdx) {
   const text = cleanHtml(item.text || item.question || '');
   if (!text || !A || !B) return null;
 
-  // Skip questions that depend on an external passage or diagram/image we don't render yet
-  if (item.hasPassage || item.imageUrl) return null;
+  // Capture real comprehension passages (section >= 60 chars) & valid https diagram/graph images
+  const rawSection = cleanHtml(item.section || '');
+  const isMathMarkup = String(item.section || '').trim().startsWith('<math');
+  const passageText = !isMathMarkup && (item.hasPassage || rawSection.length >= 160) && rawSection.length >= 60
+    ? rawSection
+    : null;
+  const rawImg = String(item.imageUrl || '').trim();
+  const imageUrl = rawImg.startsWith('https://') ? rawImg : null;
+
+  // Skip ONLY orphaned questions that reference a passage/diagram that wasn't actually provided
   const rawTopicCheck = String(item.metadata?.topic || item.section || '').toLowerCase();
   const textLower = text.toLowerCase();
-  if (
+  const needsPassage =
     rawTopicCheck.includes('comprehension') ||
-    /(the writer|the author|the passage|according to the|in the extract|from the story|diagram|figure above|figure below|table above|table below|map above|graph above|above shows|below shows)/.test(textLower)
-  ) {
-    return null;
-  }
+    /(the writer|the author|the passage|according to the|in the extract|from the story)/.test(textLower);
+  const needsDiagram =
+    /(diagram|figure above|figure below|table above|table below|map above|graph above|above shows|below shows)/.test(textLower);
+
+  if (needsPassage && !passageText) return null;
+  if (needsDiagram && !imageUrl) return null;
+  if (item.hasPassage && !passageText) return null;
 
   const ans = String(item.correctAnswer || item.answer || 'A').trim().toUpperCase().slice(0, 1);
   if (!['A', 'B', 'C', 'D'].includes(ans)) return null;
@@ -102,6 +113,8 @@ function normalizeRow(item, exam, subject, fallbackIdx) {
     marking_scheme: null,
     sample_answer: null,
     max_marks: 1,
+    passage_text: passageText,
+    image_url: imageUrl,
   };
 }
 

@@ -202,7 +202,7 @@ app.get('/api/questions', async (req, res) => {
     try {
       let query = supabase
         .from('questions')
-        .select('id, source, exam, subject, year, topic, type, question, options, hint, explanation, correct_answer, marking_scheme, sample_answer, max_marks')
+        .select('id, source, exam, subject, year, topic, type, question, options, hint, explanation, correct_answer, marking_scheme, sample_answer, max_marks, passage_text, image_url')
         .eq('exam', exam)
         .eq('subject', subject);
       if (type !== 'all') query = query.eq('type', type);
@@ -225,6 +225,8 @@ app.get('/api/questions', async (req, res) => {
             markingScheme: row.marking_scheme || null,
             sampleAnswer: row.sample_answer || null,
             maxMarks: row.max_marks || 6,
+            passageText: row.passage_text || null,
+            imageUrl: row.image_url || null,
           }))
         );
       }
@@ -233,7 +235,7 @@ app.get('/api/questions', async (req, res) => {
       if (dbQuestions.length < limit && type !== 'theory') {
         const { data: extra } = await supabase
           .from('questions')
-          .select('id, source, exam, subject, year, topic, type, question, options, hint, explanation, correct_answer, max_marks')
+          .select('id, source, exam, subject, year, topic, type, question, options, hint, explanation, correct_answer, max_marks, passage_text, image_url')
           .eq('subject', subject)
           .neq('exam', exam)
           .eq('type', 'mcq')
@@ -256,6 +258,8 @@ app.get('/api/questions', async (req, res) => {
                 explanation: row.explanation || `The correct option is ${row.correct_answer || 'A'}.`,
                 correctAnswer: row.correct_answer || 'A',
                 maxMarks: row.max_marks || 1,
+                passageText: row.passage_text || null,
+                imageUrl: row.image_url || null,
               }))
             ),
           ];
