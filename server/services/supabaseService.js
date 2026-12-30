@@ -32,6 +32,15 @@ export async function getActiveSubscription(userId) {
   if (!supabase || !userId) return null;
 
   const now = new Date().toISOString();
+  // Automatically mark any past-due active rows as expired so DB & Admin stay accurate
+  supabase
+    .from('subscriptions')
+    .update({ status: 'expired' })
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .lt('expires_at', now)
+    .then(() => {});
+
   const { data } = await supabase
     .from('subscriptions')
     .select('id, plan, status, expires_at, starts_at')

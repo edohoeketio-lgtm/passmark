@@ -366,6 +366,24 @@ export default function App() {
     return () => window.removeEventListener('focus', onFocus);
   }, [authUser?.id]);
 
+  // Automatically disconnect Pro in real time if an open tab crosses expires_at
+  useEffect(() => {
+    if (!activeSub?.expires_at || isAdmin) return;
+    const msLeft = new Date(activeSub.expires_at).getTime() - Date.now();
+    if (msLeft <= 0) {
+      setActiveSub(null);
+      showToast('Your Passmark Pro plan has expired. Renew anytime to keep unlimited access.');
+      return;
+    }
+    const maxDelay = 2_147_000_000; // safe 32-bit setTimeout cap (~24.8 days)
+    if (msLeft > maxDelay) return;
+    const timer = setTimeout(() => {
+      setActiveSub(null);
+      showToast('Your Passmark Pro plan has expired. Renew anytime to keep unlimited access.');
+    }, msLeft);
+    return () => clearTimeout(timer);
+  }, [activeSub?.expires_at, isAdmin]);
+
   // Refresh latest cloud progress whenever Parent Snapshot opens
   useEffect(() => {
     if (!parentOpen) return;
