@@ -320,6 +320,21 @@ export default function App() {
     fetchCloudSync().then((synced) => {
       if (synced?.progress) setProgress(synced.progress);
     });
+
+    // Auto-verify returning Paystack checkout (?payment_ref=PM_...)
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('payment_ref') || params.get('reference') || params.get('trxref');
+    if (ref && ref.startsWith('PM_')) {
+      fetch(`/api/payments/verify?reference=${encodeURIComponent(ref)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.ok && d?.subscription) {
+            setActiveSub(d.subscription);
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   // Refresh latest cloud progress whenever Parent Snapshot opens

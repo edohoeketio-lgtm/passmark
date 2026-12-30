@@ -13,7 +13,7 @@ import { fetchAlocQuestions } from './services/alocService.js';
 import { explainQuestionWithTutor, gradeTheoryAnswer, coachStudyAssistant, adviseParentWithAI } from './services/tutorService.js';
 import { loadCloudState, saveCloudState } from './services/cloudSyncService.js';
 import { getActiveSubscription, getAuthUser, getSupabaseAdmin } from './services/supabaseService.js';
-import { handlePaystackInit, handlePaystackWebhook } from './routes/paystackRoutes.js';
+import { handlePaystackInit, handlePaystackVerify, handlePaystackWebhook } from './routes/paystackRoutes.js';
 import {
   handleAdminGrantPro,
   handleAdminOverview,
@@ -127,6 +127,7 @@ app.post('/api/admin/grant-pro', handleAdminGrantPro);
 app.post('/api/admin/revoke-pro', handleAdminRevokePro);
 
 app.post('/api/payments/initialize', handlePaystackInit);
+app.get('/api/payments/verify', handlePaystackVerify);
 app.post('/api/webhooks/paystack', handlePaystackWebhook);
 
 app.post('/api/parent/link', handleCreateParentLink);
