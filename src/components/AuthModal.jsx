@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { LogOut, Mail, ShieldCheck, X } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient.js';
+import { clearProfile } from '../utils/storage.js';
 
 export default function AuthModal({ open, onClose, user, onAuthSuccess }) {
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
@@ -83,6 +84,7 @@ export default function AuthModal({ open, onClose, user, onAuthSuccess }) {
     if (!supabase) return;
     setLoading(true);
     await supabase.auth.signOut();
+    clearProfile();
     setLoading(false);
     onAuthSuccess?.(null);
     onClose();

@@ -44,6 +44,7 @@ import {
   getTheoryUsageToday,
   incrementAiUsage,
   incrementTheoryUsage,
+  clearProfile,
   loadProfile,
   loadProgress,
   recordQuestionAttempt,
@@ -152,13 +153,17 @@ export default function App() {
         });
       }
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       const nextUser = session?.user || null;
       setAuthUser(nextUser);
       if (nextUser?.id) {
         fetchActiveSubscription(nextUser.id).then((sub) => setActiveSub(sub));
       } else {
         setActiveSub(null);
+        if (event === 'SIGNED_OUT') {
+          clearProfile();
+          setProfile(null);
+        }
       }
     });
     return () => listener?.subscription?.unsubscribe();
@@ -767,7 +772,7 @@ export default function App() {
           <section className={`hero-card goal-card ${goalReached ? 'is-complete' : ''}`}>
             <div className="goal-header-row">
               <h1 className="hero-greeting">
-                {profile?.firstName ? `Hey ${profile.firstName}` : 'Ready to study?'}
+                {authUser && profile?.firstName ? `Hey ${profile.firstName}` : 'Ready to study?'}
               </h1>
               <span className={`goal-pct-pill ${goalReached ? 'is-complete' : ''}`}>{goalPct}%</span>
             </div>
@@ -1618,7 +1623,10 @@ export default function App() {
         open={authOpen}
         onClose={() => setAuthOpen(false)}
         user={authUser}
-        onAuthSuccess={(u) => setAuthUser(u)}
+        onAuthSuccess={(u) => {
+          setAuthUser(u);
+          if (!u) setProfile(null);
+        }}
       />
 
       <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />

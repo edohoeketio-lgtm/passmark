@@ -194,6 +194,14 @@ export function saveProfile(profile) {
   return profile;
 }
 
+export function clearProfile() {
+  try {
+    localStorage.removeItem(PROFILE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 const EMPTY_WEEK = {
   Mon: [],
   Tue: [],
