@@ -28,7 +28,7 @@ const PRO_PERKS = [
   'Parent AI Advisor progress updates & weak-topic plan',
 ];
 
-export default function PricingModal({ open, onClose, profile, progress, user, reason }) {
+export default function PricingModal({ open, onClose, profile, progress, user, reason, hasProAccess = false, activeSub = null, isAdmin = false }) {
   const [selectedId, setSelectedId] = useState('season');
   const [email, setEmail] = useState(user?.email || profile?.email || '');
   const [loading, setLoading] = useState(false);
@@ -122,6 +122,11 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
     }
   };
 
+  const expiryLabel = activeSub?.expires_at
+    ? new Date(activeSub.expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
+  const planName = activeSub?.plan === 'season' ? 'Exam Season Pass' : activeSub?.plan === 'monthly' ? 'Monthly Pass' : isAdmin ? 'Admin Pro Access' : 'Passmark Pro';
+
   return (
     <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Passmark Pro Plans">
       <div className="drawer-sheet drawer-sheet--parent" onClick={(e) => e.stopPropagation()}>
@@ -131,8 +136,8 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
           </div>
           <div className="sheet-title-row">
             <div className="sheet-title-group">
-              <Crown size={18} color="#d97724" />
-              <strong className="sheet-title">Unlock Passmark Pro</strong>
+              <Crown size={18} color={hasProAccess ? '#1b6b4a' : '#d97724'} />
+              <strong className="sheet-title">{hasProAccess ? 'Passmark Pro Active' : 'Unlock Passmark Pro'}</strong>
             </div>
             <button type="button" className="pill-btn" onClick={onClose} aria-label="Close plans">
               <X size={16} /> Close
@@ -141,6 +146,56 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
         </div>
 
         <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {hasProAccess ? (
+            <>
+              <div
+                role="status"
+                style={{
+                  background: 'var(--jamb-soft)',
+                  border: '1px solid var(--jamb-border)',
+                  borderRadius: 14,
+                  padding: '16px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '1rem', color: 'var(--jamb)' }}>
+                  <Check size={18} /> You are on Passmark Pro
+                </div>
+                <div style={{ fontSize: '0.88rem', color: 'var(--text)' }}>
+                  Current plan: <strong>{planName}</strong>
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  {expiryLabel ? `Active until ${expiryLabel}. Payment received, no further payment needed.` : 'Full unlimited access is active on your account.'}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--bg)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                {PRO_PERKS.map((perk) => (
+                  <div key={perk} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: '#334155' }}>
+                    <Check size={14} color="#1b6b4a" />
+                    <span>{perk}</span>
+                  </div>
+                ))}
+              </div>
+
+              <button type="button" className="primary-btn" style={{ width: '100%' }} onClick={onClose}>
+                Done
+              </button>
+            </>
+          ) : (
+            <>
           {reason && (
             <div
               role="status"
@@ -271,6 +326,8 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
             >
               <MessageCircle size={16} /> Open WhatsApp with Payment Link
             </a>
+          )}
+            </>
           )}
         </div>
       </div>

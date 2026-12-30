@@ -842,7 +842,28 @@ export default function App() {
             <circle cx="24.5" cy="23.5" r="2.5" fill="#D97724" />
           </svg>
           <div className="brand">
-            <span className="brand-title">Passmark</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className="brand-title">Passmark</span>
+              {hasProAccess && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    fontSize: '0.66rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.03em',
+                    padding: '2px 7px',
+                    borderRadius: 999,
+                    background: 'var(--jamb-soft)',
+                    color: 'var(--jamb)',
+                    border: '1px solid var(--jamb-border)',
+                  }}
+                >
+                  <Crown size={10} aria-hidden="true" /> PRO
+                </span>
+              )}
+            </div>
             <span className="brand-sub">JAMB · WAEC · NECO</span>
           </div>
         </div>
@@ -951,7 +972,11 @@ export default function App() {
               {goalReached
                 ? 'Daily goal reached. Keep practicing or wrap up for today.'
                 : `${remainingGoal} more ${remainingGoal === 1 ? 'question' : 'questions'} to hit today's goal.`}
-              {!hasProAccess && (
+              {hasProAccess ? (
+                <span style={{ display: 'block', marginTop: 4, fontSize: '0.8rem', fontWeight: 600, color: 'var(--jamb)' }}>
+                  Passmark Pro active{activeSub?.expires_at ? ` · until ${new Date(activeSub.expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}` : ''} · Unlimited access
+                </span>
+              ) : (
                 <span style={{ display: 'block', marginTop: 4, fontSize: '0.8rem', fontWeight: 600, color: 'var(--jamb)' }}>
                   Free plan: {Math.max(0, FREE_DAILY_QUESTIONS - effectiveMcqUsed)} / {FREE_DAILY_QUESTIONS} questions left today
                 </span>
@@ -1849,12 +1874,18 @@ export default function App() {
         progress={progress}
         user={authUser}
         reason={pricingReason}
+        hasProAccess={hasProAccess}
+        activeSub={activeSub}
+        isAdmin={isAdmin}
       />
 
       <AuthModal
         open={authOpen}
         onClose={() => setAuthOpen(false)}
         user={authUser}
+        hasProAccess={hasProAccess}
+        activeSub={activeSub}
+        isAdmin={isAdmin}
         onAuthSuccess={(u) => {
           setAuthUser(u);
           if (!u) {

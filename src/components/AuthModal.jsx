@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { LogOut, Mail, ShieldCheck, X } from 'lucide-react';
+import { Crown, LogOut, Mail, ShieldCheck, X } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient.js';
 import { clearLocalSessionData } from '../utils/storage.js';
 
-export default function AuthModal({ open, onClose, user, onAuthSuccess }) {
+export default function AuthModal({ open, onClose, user, onAuthSuccess, hasProAccess = false, activeSub = null, isAdmin = false }) {
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
   const [firstName, setFirstName] = useState('');
   const [email, setEmail] = useState('');
@@ -100,13 +100,37 @@ export default function AuthModal({ open, onClose, user, onAuthSuccess }) {
                   color: '#1f2933',
                 }}
               >
-                <div style={{ fontSize: '0.74rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#1b6b4a', fontWeight: 700, marginBottom: 4 }}>
-                  Signed In &amp; Syncing
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                  <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#1b6b4a', fontWeight: 700 }}>
+                    Signed In &amp; Syncing
+                  </div>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: hasProAccess ? '#1b6b4a' : 'rgba(20,23,21,0.08)',
+                      color: hasProAccess ? '#ffffff' : 'var(--text-muted)',
+                    }}
+                  >
+                    {hasProAccess && <Crown size={11} aria-hidden="true" />}
+                    {hasProAccess ? (isAdmin ? 'Admin Pro' : 'Pro Active') : 'Free Plan'}
+                  </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Mail size={15} color="#1b6b4a" />
                   <span>{user.email}</span>
                 </div>
+                {hasProAccess && activeSub?.expires_at && (
+                  <div style={{ marginTop: 6, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    {activeSub.plan === 'season' ? 'Exam Season Pass' : 'Monthly Pass'} active until{' '}
+                    {new Date(activeSub.expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </div>
+                )}
               </div>
               <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                 Your study streak, exam scores, and progress are safely tied to your private Passmark account across devices.
