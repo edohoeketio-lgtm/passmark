@@ -28,6 +28,7 @@ import TutorDrawer from './components/TutorDrawer.jsx';
 import StudyAssistantDrawer from './components/StudyAssistantDrawer.jsx';
 import StudyCalendarView from './components/StudyCalendarView.jsx';
 import ParentSnapshotModal from './components/ParentSnapshotModal.jsx';
+import ParentReportView from './components/ParentReportView.jsx';
 import CalculatorModal from './components/CalculatorModal.jsx';
 import QuestionGridDrawer from './components/QuestionGridDrawer.jsx';
 import OnboardingModal from './components/OnboardingModal.jsx';
@@ -77,6 +78,10 @@ const EXAMS = [
 ];
 
 export default function App() {
+  const [parentReportCode, setParentReportCode] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('parent') || '';
+  });
   const [screen, setScreen] = useState('home'); // 'home' | 'subjects' | 'study' | 'verdict'
   const [selectedExam, setSelectedExam] = useState(null);
   const [selectedSubject, setSelectedSubject] = useState(null);
@@ -711,6 +716,20 @@ export default function App() {
   const progressPct = questions.length > 0 ? Math.round(((currentIndex + 1) / questions.length) * 100) : 0;
   const formattedCounter = `${String(currentIndex + 1).padStart(2, '0')} / ${String(questions.length).padStart(2, '0')}`;
   const isUnderlineQuestion = Boolean(currentQuestion && /underlined/i.test(currentQuestion.question || ''));
+
+  if (parentReportCode) {
+    return (
+      <ParentReportView
+        code={parentReportCode}
+        onExit={() => {
+          setParentReportCode('');
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className={`app-shell ${screen === 'study' ? 'is-study-wide' : ''}`}>
@@ -1703,6 +1722,7 @@ export default function App() {
         onClose={() => setParentOpen(false)}
         progress={progress}
         health={health}
+        user={authUser}
         onResetProgress={() => setProgress(resetProgress())}
       />
 

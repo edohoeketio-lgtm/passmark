@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, RotateCcw, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Link2, Lock, MessageCircle, RotateCcw, Send, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react';
 import MathText from './MathText.jsx';
+import { supabase } from '../utils/supabaseClient.js';
 
-export default function ParentSnapshotModal({ open, onClose, progress, health, onResetProgress }) {
+export default function ParentSnapshotModal({ open, onClose, progress, health, onResetProgress, user }) {
+  const [shareUrl, setShareUrl] = useState('');
+  const [linkLoading, setLinkLoading] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const [copied, setCopied] = useState(false);
   const [pin, setPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
   const [error, setError] = useState('');
@@ -72,6 +77,64 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
   }, [advisorMessages, advisorLoading, unlocked]);
 
   if (!open) return null;
+
+  const handleGenerateShareLink = async () => {
+    if (!supabase || !user) return;
+    setLinkLoading(true);
+    setLinkError('');
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess?.session?.access_token;
+      if (!token) throw new Error('Please sign in again to create your link.');
+      const res = await fetch('/api/parent/link', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.shareUrl) throw new Error(data?.error || 'Could not create link.');
+      setShareUrl(data.shareUrl);
+    } catch (err) {
+      setLinkError(err?.message || 'Could not generate link right now.');
+    } finally {
+      setLinkLoading(false);
+    }
+  };
+
+  const handleRevokeShareLink = async () => {
+    if (!supabase || !user) return;
+    setLinkLoading(true);
+    setLinkError('');
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess?.session?.access_token;
+      if (token) {
+        await fetch('/api/parent/link/revoke', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+      setShareUrl('');
+    } finally {
+      setLinkLoading(false);
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setLinkError('Copy failed. Long-press the link to copy manually.');
+    }
+  };
+
+  const parentWhatsAppHref = shareUrl
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `Hi Mum/Dad, here is my private Passmark progress link so you can see my JAMB/WAEC practice scores and chat with the Parent AI Advisor anytime (no login or PIN needed): ${shareUrl}`
+      )}`
+    : '#';
 
   const handleUnlock = async (e) => {
     e.preventDefault();
@@ -157,6 +220,78 @@ export default function ParentSnapshotModal({ open, onClose, progress, health, o
         </div>
 
         <div className="sheet-body">
+          {user && (
+            <div
+              style={{
+                background: 'var(--jamb-soft)',
+                border: '1px solid var(--jamb-border)',
+                borderRadius: 14,
+                padding: '13px 14px',
+                marginBottom: 14,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: '0.88rem', color: 'var(--jamb)' }}>
+                <Link2 size={15} /> Private Parent Link (Zero PIN)
+              </div>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                Share one read-only WhatsApp link so Mum or Dad can check your scores and ask the Parent AI Advisor from their own phone.
+              </p>
+              {linkError && <p className="parent-pin-error">{linkError}</p>}
+              {!shareUrl ? (
+                <button
+                  type="button"
+                  className="primary-btn"
+                  style={{ width: '100%' }}
+                  onClick={handleGenerateShareLink}
+                  disabled={linkLoading}
+                >
+                  {linkLoading ? 'Creating link...' : 'Generate Parent Link'}
+                </button>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      background: 'var(--surface)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 10,
+                      padding: '8px 10px',
+                      fontSize: '0.78rem',
+                      fontFamily: 'var(--font-mono)',
+                      wordBreak: 'break-all',
+                    }}
+                  >
+                    {shareUrl}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <a
+                      href={parentWhatsAppHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="primary-btn"
+                      style={{ flex: 1, textDecoration: 'none' }}
+                    >
+                      <MessageCircle size={15} /> Share on WhatsApp
+                    </a>
+                    <button type="button" className="secondary-btn" onClick={handleCopyShareLink}>
+                      {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copied' : 'Copy'}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      aria-label="Revoke parent link"
+                      onClick={handleRevokeShareLink}
+                      disabled={linkLoading}
+                    >
+                      <Trash2 size={15} color="#a83232" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {!unlocked ? (
             <form className="parent-pin-form" onSubmit={handleUnlock}>
               <p className="parent-pin-hint">

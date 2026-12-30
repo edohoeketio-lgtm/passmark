@@ -20,6 +20,11 @@ import {
   handleAdminRevokePro,
   isUserAdmin,
 } from './routes/adminRoutes.js';
+import {
+  handleCreateParentLink,
+  handleGetParentReport,
+  handleRevokeParentLink,
+} from './routes/parentRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -119,6 +124,10 @@ app.post('/api/admin/revoke-pro', handleAdminRevokePro);
 
 app.post('/api/payments/initialize', handlePaystackInit);
 app.post('/api/webhooks/paystack', handlePaystackWebhook);
+
+app.post('/api/parent/link', handleCreateParentLink);
+app.post('/api/parent/link/revoke', handleRevokeParentLink);
+app.get('/api/parent/report', handleGetParentReport);
 
 app.get('/api/sync', async (_req, res) => {
   const result = await loadCloudState();
