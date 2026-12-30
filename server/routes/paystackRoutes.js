@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { getSupabaseAdmin } from '../services/supabaseService.js';
 
 export const PLAN_CATALOG = {
-  monthly: { name: 'Monthly Pass', amountNgn: 100, durationDays: 30 },
+  monthly: { name: 'Monthly Pass', amountNgn: 2000, durationDays: 30 },
   season: { name: 'Exam Season Pass', amountNgn: 6000, durationDays: 120 },
 };
 

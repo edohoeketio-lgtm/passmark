@@ -5,10 +5,10 @@ export const PASSMARK_PLANS = [
   {
     id: 'monthly',
     name: 'Monthly Pass',
-    price: 100,
-    priceLabel: '₦100',
+    price: 2000,
+    priceLabel: '₦2,000',
     period: '30 days',
-    note: 'Temporary test price (normally ₦2,000/mo)',
+    note: 'Flexible access for a full month (no surprise card auto-debit)',
   },
   {
     id: 'season',
