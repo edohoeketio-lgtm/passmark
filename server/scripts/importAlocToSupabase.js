@@ -65,6 +65,17 @@ function normalizeRow(item, exam, subject, fallbackIdx) {
   const text = cleanHtml(item.text || item.question || '');
   if (!text || !A || !B) return null;
 
+  // Skip questions that depend on an external passage or diagram/image we don't render yet
+  if (item.hasPassage || item.imageUrl) return null;
+  const rawTopicCheck = String(item.metadata?.topic || item.section || '').toLowerCase();
+  const textLower = text.toLowerCase();
+  if (
+    rawTopicCheck.includes('comprehension') ||
+    /(the writer|the author|the passage|according to the|in the extract|from the story|diagram|figure above|figure below|table above|table below|map above|graph above|above shows|below shows)/.test(textLower)
+  ) {
+    return null;
+  }
+
   const ans = String(item.correctAnswer || item.answer || 'A').trim().toUpperCase().slice(0, 1);
   if (!['A', 'B', 'C', 'D'].includes(ans)) return null;
 
