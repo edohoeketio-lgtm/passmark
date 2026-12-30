@@ -13,6 +13,7 @@ import {
   Flame,
   Grid3X3,
   Lightbulb,
+  Lock,
   MoreHorizontal,
   RotateCcw,
   Settings2,
@@ -33,9 +34,16 @@ import PricingModal from './components/PricingModal.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import AdminModal from './components/AdminModal.jsx';
 import { supabase } from './utils/supabaseClient.js';
-import { fetchSupabaseProfile, syncProfileStats } from './utils/supabaseSync.js';
+import { fetchActiveSubscription, fetchSupabaseProfile, syncProfileStats } from './utils/supabaseSync.js';
 import {
+  FREE_DAILY_AI_PROMPTS,
+  FREE_DAILY_QUESTIONS,
+  FREE_DAILY_THEORY,
   fetchCloudSync,
+  getAiUsageToday,
+  getTheoryUsageToday,
+  incrementAiUsage,
+  incrementTheoryUsage,
   loadProfile,
   loadProgress,
   recordQuestionAttempt,
@@ -97,11 +105,27 @@ export default function App() {
   const [profile, setProfile] = useState(() => loadProfile());
   const [onboardingOpen, setOnboardingOpen] = useState(() => !loadProfile());
   const [pricingOpen, setPricingOpen] = useState(false);
+  const [pricingReason, setPricingReason] = useState('');
   const [authOpen, setAuthOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState(null);
+  const [activeSub, setActiveSub] = useState(null);
   const isAdmin = (authUser?.email || '').trim().toLowerCase() === 'edohoeketio@gmail.com';
+  const hasProAccess = Boolean(activeSub) || isAdmin;
+  const openPaywall = (reason = '') => {
+    setPricingReason(reason);
+    setPricingOpen(true);
+  };
+  const checkAiQuota = (label = 'Study Coach') => {
+    if (hasProAccess) return true;
+    if (getAiUsageToday() >= FREE_DAILY_AI_PROMPTS) {
+      openPaywall(`You've used your ${FREE_DAILY_AI_PROMPTS} free ${label} prompts for today. Upgrade to Passmark Pro for unlimited coaching.`);
+      return false;
+    }
+    incrementAiUsage();
+    return true;
+  };
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const menuRef = useRef(null);
   const feedbackRef = useRef(null);
@@ -112,6 +136,7 @@ export default function App() {
       const u = data?.session?.user || null;
       setAuthUser(u);
       if (u) {
+        fetchActiveSubscription(u.id).then((sub) => setActiveSub(sub));
         fetchSupabaseProfile(u.id).then((row) => {
           if (row?.first_name) {
             const next = {
@@ -128,7 +153,13 @@ export default function App() {
       }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthUser(session?.user || null);
+      const nextUser = session?.user || null;
+      setAuthUser(nextUser);
+      if (nextUser?.id) {
+        fetchActiveSubscription(nextUser.id).then((sub) => setActiveSub(sub));
+      } else {
+        setActiveSub(null);
+      }
     });
     return () => listener?.subscription?.unsubscribe();
   }, []);
@@ -261,6 +292,18 @@ export default function App() {
   const startSubjectSession = async (subjectObj, forcedType = null, forcedExam = null) => {
     const examToUse = forcedExam || selectedExam || 'jamb';
     const qType = examToUse === 'jamb' ? 'mcq' : forcedType || paperType;
+
+    if (!hasProAccess) {
+      if (qType === 'theory' && getTheoryUsageToday() >= FREE_DAILY_THEORY) {
+        openPaywall(`You've used your ${FREE_DAILY_THEORY} free WAEC/NECO theory answers for today. Upgrade to Passmark Pro for unlimited AI marking.`);
+        return;
+      }
+      if (qType !== 'theory' && progress.todayCount >= FREE_DAILY_QUESTIONS) {
+        openPaywall(`You've finished your ${FREE_DAILY_QUESTIONS} free practice questions for today. Upgrade to Passmark Pro for unlimited daily practice.`);
+        return;
+      }
+    }
+
     setSelectedExam(examToUse);
     setPaperType(qType);
     setSelectedSubject(subjectObj);
@@ -277,12 +320,16 @@ export default function App() {
 
     const resolvedLimit =
       qType === 'theory'
-        ? 4
-        : questionCountMode === 'full'
-          ? examToUse === 'jamb' && subjectObj.slug === 'english'
-            ? 60
-            : 40
-          : Number(questionCountMode) || 20;
+        ? hasProAccess
+          ? 4
+          : Math.max(1, FREE_DAILY_THEORY - getTheoryUsageToday())
+        : !hasProAccess
+          ? Math.max(1, FREE_DAILY_QUESTIONS - progress.todayCount)
+          : questionCountMode === 'full'
+            ? examToUse === 'jamb' && subjectObj.slug === 'english'
+              ? 60
+              : 40
+            : Number(questionCountMode) || 20;
 
     try {
       const res = await fetch(
@@ -299,6 +346,10 @@ export default function App() {
   };
 
   const startJambFullMock = async () => {
+    if (!hasProAccess) {
+      openPaywall('Full 4-Subject JAMB Mock (180 Qs, 2-hour timer, scored /400) is a Passmark Pro feature.');
+      return;
+    }
     const chosenSlugs = ['english', ...mockElectives.slice(0, 3)];
     setSelectedExam('jamb');
     setPaperType('mcq');
@@ -396,6 +447,10 @@ export default function App() {
   const handleSelectOption = (letter) => {
     if (!currentQuestion) return;
     if (studyMode === 'practice' && revealed[currentQuestion.id]) return;
+    if (!hasProAccess && selectedSubject?.slug !== 'quick-fix' && progress.todayCount >= FREE_DAILY_QUESTIONS) {
+      openPaywall(`You've hit your ${FREE_DAILY_QUESTIONS} free questions for today. Upgrade to Passmark Pro to keep going.`);
+      return;
+    }
 
     setAnswers((prev) => ({ ...prev, [currentQuestion.id]: letter }));
 
@@ -409,6 +464,10 @@ export default function App() {
 
   const handleGradeTheory = async () => {
     if (!currentQuestion) return;
+    if (!hasProAccess && getTheoryUsageToday() >= FREE_DAILY_THEORY) {
+      openPaywall(`You've used your ${FREE_DAILY_THEORY} free WAEC/NECO theory answers for today. Upgrade to Passmark Pro for unlimited AI marking.`);
+      return;
+    }
     setGradingTheory(true);
     try {
       const res = await fetch('/api/tutor/grade-theory', {
@@ -418,6 +477,7 @@ export default function App() {
       });
       const data = await res.json();
       setTheoryGrade(data);
+      if (!hasProAccess) incrementTheoryUsage();
       const isCredit = data.score >= Math.ceil((data.maxMarks || 6) * 0.5);
       const updated = recordQuestionAttempt(currentQuestion, isCredit);
       setProgress(updated);
@@ -654,10 +714,10 @@ export default function App() {
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
-                      setPricingOpen(true);
+                      openPaywall('');
                     }}
                   >
-                    <Crown size={16} color="#8f5106" /> Passmark Pro
+                    <Crown size={16} color="#8f5106" /> {hasProAccess ? 'Passmark Pro (Active)' : 'Passmark Pro'}
                   </button>
                   <button
                     type="button"
@@ -859,9 +919,17 @@ export default function App() {
               type="button"
               className={`mode-btn ${studyMode === 'exam' ? 'active' : ''}`}
               aria-pressed={studyMode === 'exam'}
-              onClick={() => setStudyMode('exam')}
+              onClick={() => {
+                if (!hasProAccess) {
+                  openPaywall('Timed Exam Simulation Mode is a Passmark Pro feature.');
+                  return;
+                }
+                setStudyMode('exam');
+              }}
             >
-              Exam Mode (Timed)
+              <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+                {!hasProAccess && <Lock size={13} aria-hidden="true" />} Exam Mode (Timed)
+              </span>
             </button>
           </div>
 
@@ -877,9 +945,15 @@ export default function App() {
               <button
                 type="button"
                 className={`mode-btn ${paperType === 'theory' ? 'active' : ''}`}
-                onClick={() => setPaperType('theory')}
+                onClick={() => {
+                  if (!hasProAccess && getTheoryUsageToday() >= FREE_DAILY_THEORY) {
+                    openPaywall(`You've used your ${FREE_DAILY_THEORY} free theory answers for today. Upgrade to Passmark Pro for unlimited AI marking.`);
+                    return;
+                  }
+                  setPaperType('theory');
+                }}
               >
-                Paper II: Essay / Theory
+                Paper II: Essay {!hasProAccess ? `(${Math.max(0, FREE_DAILY_THEORY - getTheoryUsageToday())} left)` : '/ Theory'}
               </button>
             </div>
           )}
@@ -891,21 +965,37 @@ export default function App() {
                 className={`mode-btn ${questionCountMode === '10' ? 'active' : ''}`}
                 onClick={() => setQuestionCountMode('10')}
               >
-                10 Qs · Quick
+                {hasProAccess ? '10 Qs · Quick' : '5 Qs · Free'}
               </button>
               <button
                 type="button"
                 className={`mode-btn ${questionCountMode === '20' ? 'active' : ''}`}
-                onClick={() => setQuestionCountMode('20')}
+                onClick={() => {
+                  if (!hasProAccess) {
+                    openPaywall('20-question standard sets are part of Passmark Pro.');
+                    return;
+                  }
+                  setQuestionCountMode('20');
+                }}
               >
-                20 Qs · Standard
+                <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                  {!hasProAccess && <Lock size={12} aria-hidden="true" />} 20 Qs
+                </span>
               </button>
               <button
                 type="button"
                 className={`mode-btn ${questionCountMode === 'full' ? 'active' : ''}`}
-                onClick={() => setQuestionCountMode('full')}
+                onClick={() => {
+                  if (!hasProAccess) {
+                    openPaywall('Full exam papers (40–60 questions) are part of Passmark Pro.');
+                    return;
+                  }
+                  setQuestionCountMode('full');
+                }}
               >
-                {selectedExam === 'jamb' ? 'Full Paper (40–60)' : 'Full Paper (40)'}
+                <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                  {!hasProAccess && <Lock size={12} aria-hidden="true" />} {selectedExam === 'jamb' ? 'Full (40–60)' : 'Full (40)'}
+                </span>
               </button>
             </div>
           )}
@@ -914,7 +1004,9 @@ export default function App() {
             <div className="hero-card" style={{ marginBottom: 16, borderLeft: '5px solid var(--jamb)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                 <div>
-                  <span className="exam-badge jamb" style={{ marginBottom: 4 }}>Real CBT Simulation</span>
+                  <span className="exam-badge jamb" style={{ marginBottom: 4 }}>
+                    {hasProAccess ? 'Real CBT Simulation' : 'Passmark Pro'}
+                  </span>
                   <h2 style={{ fontSize: '1.1rem', marginBottom: 2 }}>Full 4-Subject JAMB Mock (180 Qs)</h2>
                   <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                     Use of English (60) + 3 subjects (40 each) · 2-hour shared timer · Scored /400
@@ -924,9 +1016,16 @@ export default function App() {
                   type="button"
                   className="pill-btn"
                   style={{ background: 'var(--jamb)', color: '#fff', borderColor: 'transparent', flexShrink: 0 }}
-                  onClick={() => setMockSetupOpen((o) => !o)}
+                  onClick={() => {
+                    if (!hasProAccess) {
+                      openPaywall('Full 4-Subject JAMB Mock (180 Qs, 2-hour timer, scored /400) is a Passmark Pro feature.');
+                      return;
+                    }
+                    setMockSetupOpen((o) => !o);
+                  }}
                 >
-                  {mockSetupOpen ? 'Hide' : 'Set Up'}
+                  {!hasProAccess && <Lock size={13} aria-hidden="true" />}
+                  {hasProAccess ? (mockSetupOpen ? 'Hide' : 'Set Up') : 'Unlock'}
                 </button>
               </div>
 
@@ -1460,12 +1559,16 @@ export default function App() {
         onClose={() => setTutorOpen(false)}
         question={currentQuestion}
         selectedAnswer={answers[currentQuestion?.id]}
+        hasProAccess={hasProAccess}
+        onRequirePro={checkAiQuota}
       />
 
       <StudyAssistantDrawer
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}
         progress={progress}
+        hasProAccess={hasProAccess}
+        onRequirePro={checkAiQuota}
       />
 
       <ParentSnapshotModal
@@ -1501,10 +1604,14 @@ export default function App() {
 
       <PricingModal
         open={pricingOpen}
-        onClose={() => setPricingOpen(false)}
+        onClose={() => {
+          setPricingOpen(false);
+          setPricingReason('');
+        }}
         profile={profile}
         progress={progress}
         user={authUser}
+        reason={pricingReason}
       />
 
       <AuthModal

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Send, Sparkles, X } from 'lucide-react';
 import MathText from './MathText.jsx';
 
-export default function TutorDrawer({ open, onClose, question, selectedAnswer }) {
+export default function TutorDrawer({ open, onClose, question, selectedAnswer, hasProAccess = true, onRequirePro }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -50,6 +50,7 @@ export default function TutorDrawer({ open, onClose, question, selectedAnswer })
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || loading) return;
+    if (!hasProAccess && onRequirePro && !onRequirePro('AI Tutor')) return;
 
     setMessages((prev) => [...prev, { role: 'student', text: trimmed }]);
     setInput('');
@@ -67,7 +68,7 @@ export default function TutorDrawer({ open, onClose, question, selectedAnswer })
     } catch {
       setMessages((prev) => [
         ...prev,
-        { role: 'tutor', text: 'Could not reach the tutor right now—try again in a moment.' },
+        { role: 'tutor', text: 'Could not reach the tutor right now. Try again in a moment.' },
       ]);
     } finally {
       setLoading(false);

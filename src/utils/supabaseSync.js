@@ -38,6 +38,24 @@ export async function syncProfileStats(userId, progress, profile) {
   }
 }
 
+export async function fetchActiveSubscription(userId) {
+  if (!supabase || !userId) return null;
+  try {
+    const { data, error } = await supabase
+      .from('subscriptions')
+      .select('id, plan, status, expires_at')
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(5);
+    if (error || !data?.length) return null;
+    const now = Date.now();
+    return data.find((sub) => !sub.expires_at || new Date(sub.expires_at).getTime() > now) || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function recordSupabaseSession(userId, sessionSummary) {
   if (!supabase || !userId || !sessionSummary) return;
   try {

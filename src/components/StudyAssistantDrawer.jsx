@@ -8,7 +8,7 @@ const QUICK_PROMPTS = [
   'What should I do better?',
 ];
 
-export default function StudyAssistantDrawer({ open, onClose, progress }) {
+export default function StudyAssistantDrawer({ open, onClose, progress, hasProAccess = true, onRequirePro }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -85,6 +85,7 @@ export default function StudyAssistantDrawer({ open, onClose, progress }) {
   const sendPrompt = async (text) => {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
+    if (!hasProAccess && onRequirePro && !onRequirePro('Study Coach')) return;
 
     setMessages((prev) => [...prev, { role: 'student', text: trimmed }]);
     setInput('');

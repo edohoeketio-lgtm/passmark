@@ -28,7 +28,7 @@ const PRO_PERKS = [
   'Parent AI Advisor progress updates & weak-topic plan',
 ];
 
-export default function PricingModal({ open, onClose, profile, progress, user }) {
+export default function PricingModal({ open, onClose, profile, progress, user, reason }) {
   const [selectedId, setSelectedId] = useState('season');
   const [email, setEmail] = useState(user?.email || profile?.email || '');
   const [loading, setLoading] = useState(false);
@@ -99,6 +99,23 @@ export default function PricingModal({ open, onClose, profile, progress, user })
         </div>
 
         <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {reason && (
+            <div
+              role="status"
+              style={{
+                background: 'var(--warn-soft)',
+                border: '1px solid var(--warn-border)',
+                color: 'var(--warn)',
+                borderRadius: 10,
+                padding: '10px 12px',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                lineHeight: 1.4,
+              }}
+            >
+              {reason}
+            </div>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {PASSMARK_PLANS.map((plan) => {
               const active = plan.id === selectedId;

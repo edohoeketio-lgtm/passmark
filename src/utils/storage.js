@@ -126,6 +126,54 @@ export async function fetchCloudSync() {
 
 const CALENDAR_KEY = 'passmark_calendar_v1';
 const PROFILE_KEY = 'passmark_profile_v1';
+const AI_USAGE_KEY = 'passmark_ai_usage_v1';
+const THEORY_USAGE_KEY = 'passmark_theory_usage_v1';
+
+export const FREE_DAILY_QUESTIONS = 5;
+export const FREE_DAILY_THEORY = 2;
+export const FREE_DAILY_AI_PROMPTS = 2;
+
+export function getAiUsageToday() {
+  try {
+    const raw = localStorage.getItem(AI_USAGE_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    return parsed.date === todayISO() ? Number(parsed.count) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function incrementAiUsage() {
+  const count = getAiUsageToday() + 1;
+  try {
+    localStorage.setItem(AI_USAGE_KEY, JSON.stringify({ date: todayISO(), count }));
+  } catch {
+    // ignore quota errors
+  }
+  return count;
+}
+
+export function getTheoryUsageToday() {
+  try {
+    const raw = localStorage.getItem(THEORY_USAGE_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    return parsed.date === todayISO() ? Number(parsed.count) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function incrementTheoryUsage() {
+  const count = getTheoryUsageToday() + 1;
+  try {
+    localStorage.setItem(THEORY_USAGE_KEY, JSON.stringify({ date: todayISO(), count }));
+  } catch {
+    // ignore quota errors
+  }
+  return count;
+}
 
 export function loadProfile() {
   try {
