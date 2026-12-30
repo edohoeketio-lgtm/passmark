@@ -8,7 +8,15 @@ const QUICK_PROMPTS = [
   'What should I do better?',
 ];
 
-export default function StudyAssistantDrawer({ open, onClose, progress, hasProAccess = true, onRequirePro }) {
+export default function StudyAssistantDrawer({
+  open,
+  onClose,
+  progress,
+  hasProAccess = true,
+  aiRemaining = Infinity,
+  aiDailyLimit = 2,
+  onRequirePro,
+}) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -185,6 +193,13 @@ export default function StudyAssistantDrawer({ open, onClose, progress, hasProAc
         </div>
 
         <div className="sheet-footer">
+          {!hasProAccess && (
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: 6, textAlign: 'center' }}>
+              {aiRemaining > 0
+                ? `Summary is free · ${aiRemaining} of ${aiDailyLimit} follow-up ${aiRemaining === 1 ? 'prompt' : 'prompts'} left today`
+                : 'Daily follow-ups used (resets tomorrow). Summaries & hints stay free.'}
+            </div>
+          )}
           <form className="chat-form" onSubmit={handleSubmit}>
             <input
               className="chat-input"

@@ -21,6 +21,7 @@ import {
   Sparkles,
   User,
   Wrench,
+  X,
 } from 'lucide-react';
 import MathText from './components/MathText.jsx';
 import TutorDrawer from './components/TutorDrawer.jsx';
@@ -113,19 +114,26 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState(null);
   const [activeSub, setActiveSub] = useState(null);
+  const [aiUsedToday, setAiUsedToday] = useState(() => getAiUsageToday());
+  const [hintNudgeActive, setHintNudgeActive] = useState(false);
+  const [hintNudgeDismissed, setHintNudgeDismissed] = useState({});
   const isAdmin = (authUser?.email || '').trim().toLowerCase() === 'edohoeketio@gmail.com';
   const hasProAccess = Boolean(activeSub) || isAdmin;
+  const aiRemaining = hasProAccess ? Infinity : Math.max(0, FREE_DAILY_AI_PROMPTS - aiUsedToday);
   const openPaywall = (reason = '') => {
     setPricingReason(reason);
     setPricingOpen(true);
   };
   const checkAiQuota = (label = 'Study Coach') => {
     if (hasProAccess) return true;
-    if (getAiUsageToday() >= FREE_DAILY_AI_PROMPTS) {
-      openPaywall(`You've used your ${FREE_DAILY_AI_PROMPTS} free ${label} prompts for today. Upgrade to Passmark Pro for unlimited coaching.`);
+    const used = getAiUsageToday();
+    if (used >= FREE_DAILY_AI_PROMPTS) {
+      setAiUsedToday(used);
+      openPaywall(`You used both free ${label} follow-ups today. Your free explanations and hints stay open, and 2 new prompts unlock tomorrow. Upgrade for unlimited coaching.`);
       return false;
     }
-    incrementAiUsage();
+    const nextUsed = incrementAiUsage();
+    setAiUsedToday(nextUsed);
     return true;
   };
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
@@ -647,6 +655,58 @@ export default function App() {
     }, 60);
     return () => clearTimeout(timer);
   }, [isPracticeRevealed, theoryGrade, currentIndex]);
+
+  // Calm idle-time Hint Nudge (Practice Mode ONLY, never Exam Mode)
+  useEffect(() => {
+    setHintNudgeActive(false);
+    const q = questions[currentIndex];
+    const overlayOpen = tutorOpen || assistantOpen || parentOpen || calcOpen || gridOpen || pricingOpen || authOpen || adminOpen;
+    if (
+      screen !== 'study' ||
+      studyMode !== 'practice' ||
+      !q ||
+      !q.hint ||
+      revealed[q.id] ||
+      theoryGrade ||
+      showHint ||
+      hintNudgeDismissed[q.id] ||
+      overlayOpen
+    ) {
+      return;
+    }
+    if (q.type === 'theory' && theoryText.trim().length >= 15) return;
+
+    const slug = String(q.subject || '').toLowerCase();
+    const isCalc =
+      ['mathematics', 'further-mathematics', 'physics', 'chemistry', 'accounting', 'financial-accounting'].includes(slug) ||
+      /[=×÷^]|\\frac|\d+\s*[+\-*/]\s*\d+/.test(String(q.question || ''));
+    const delayMs = q.type === 'theory' ? 60000 : isCalc ? 55000 : 35000;
+
+    const id = setTimeout(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        setHintNudgeActive(true);
+      }
+    }, delayMs);
+    return () => clearTimeout(id);
+  }, [
+    screen,
+    studyMode,
+    currentIndex,
+    questions,
+    revealed,
+    theoryGrade,
+    theoryText,
+    showHint,
+    hintNudgeDismissed,
+    tutorOpen,
+    assistantOpen,
+    parentOpen,
+    calcOpen,
+    gridOpen,
+    pricingOpen,
+    authOpen,
+    adminOpen,
+  ]);
 
   const progressPct = questions.length > 0 ? Math.round(((currentIndex + 1) / questions.length) * 100) : 0;
   const formattedCounter = `${String(currentIndex + 1).padStart(2, '0')} / ${String(questions.length).padStart(2, '0')}`;
@@ -1208,6 +1268,16 @@ export default function App() {
               >
                 <div className="study-progress-fill-bar" style={{ width: `${progressPct}%` }} />
               </div>
+              {studyMode === 'practice' && (
+                <button
+                  type="button"
+                  className="study-coach-inline-btn"
+                  onClick={() => setAssistantOpen(true)}
+                  aria-label="Open Study Coach"
+                >
+                  <Bot size={13} aria-hidden="true" /> Coach
+                </button>
+              )}
               <button
                 type="button"
                 className="study-progress-counter-btn"
@@ -1349,6 +1419,32 @@ export default function App() {
           </div>
 
           <div className="sticky-study-bar">
+            {hintNudgeActive && studyMode === 'practice' && !showHint && !revealed[currentQuestion.id] && !theoryGrade && (
+              <div className="hint-nudge-pill" role="status" aria-live="polite">
+                <button
+                  type="button"
+                  className="hint-nudge-action"
+                  onClick={() => {
+                    setShowHint(true);
+                    setHintNudgeActive(false);
+                  }}
+                >
+                  <Lightbulb size={14} aria-hidden="true" />
+                  {currentQuestion.type === 'theory' ? 'Need a marking clue? View hint' : 'Want a small nudge? View hint'}
+                </button>
+                <button
+                  type="button"
+                  className="hint-nudge-dismiss"
+                  aria-label="Dismiss hint nudge"
+                  onClick={() => {
+                    setHintNudgeDismissed((p) => ({ ...p, [currentQuestion.id]: true }));
+                    setHintNudgeActive(false);
+                  }}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
             <div className="sticky-study-inner">
               {currentQuestion.type !== 'theory' ? (
                 <>
@@ -1369,9 +1465,12 @@ export default function App() {
                   {studyMode === 'practice' && !revealed[currentQuestion.id] && (
                     <button
                       type="button"
-                      className="secondary-btn sticky-secondary-btn"
+                      className={`secondary-btn sticky-secondary-btn ${hintNudgeActive && !showHint ? 'is-hint-nudged' : ''}`}
                       aria-pressed={showHint}
-                      onClick={() => setShowHint((h) => !h)}
+                      onClick={() => {
+                        setShowHint((h) => !h);
+                        setHintNudgeActive(false);
+                      }}
                     >
                       <Lightbulb size={15} color="#8f5106" /> {showHint ? 'Hide' : 'Hint'}
                     </button>
@@ -1383,7 +1482,7 @@ export default function App() {
                       className="secondary-btn sticky-secondary-btn"
                       onClick={() => setTutorOpen(true)}
                     >
-                      <Sparkles size={15} color="#1b6b4a" /> Coach
+                      <Sparkles size={15} color="#1b6b4a" /> Explain
                     </button>
                   )}
 
@@ -1566,12 +1665,26 @@ export default function App() {
         </button>
       </footer>
 
+      {screen === 'home' && !assistantOpen && !tutorOpen && !menuOpen && !pricingOpen && !authOpen && !adminOpen && !parentOpen && (
+        <button
+          type="button"
+          className="coach-fab"
+          onClick={() => setAssistantOpen(true)}
+          aria-label="Open Study Coach"
+        >
+          <Bot size={18} color="#1b6b4a" aria-hidden="true" />
+          <span>Study Coach</span>
+        </button>
+      )}
+
       <TutorDrawer
         open={tutorOpen}
         onClose={() => setTutorOpen(false)}
         question={currentQuestion}
         selectedAnswer={answers[currentQuestion?.id]}
         hasProAccess={hasProAccess}
+        aiRemaining={aiRemaining}
+        aiDailyLimit={FREE_DAILY_AI_PROMPTS}
         onRequirePro={checkAiQuota}
       />
 
@@ -1580,6 +1693,8 @@ export default function App() {
         onClose={() => setAssistantOpen(false)}
         progress={progress}
         hasProAccess={hasProAccess}
+        aiRemaining={aiRemaining}
+        aiDailyLimit={FREE_DAILY_AI_PROMPTS}
         onRequirePro={checkAiQuota}
       />
 

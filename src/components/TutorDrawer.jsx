@@ -2,7 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Send, Sparkles, X } from 'lucide-react';
 import MathText from './MathText.jsx';
 
-export default function TutorDrawer({ open, onClose, question, selectedAnswer, hasProAccess = true, onRequirePro }) {
+export default function TutorDrawer({
+  open,
+  onClose,
+  question,
+  selectedAnswer,
+  hasProAccess = true,
+  aiRemaining = Infinity,
+  aiDailyLimit = 2,
+  onRequirePro,
+}) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -107,6 +116,13 @@ export default function TutorDrawer({ open, onClose, question, selectedAnswer, h
         </div>
 
         <div className="sheet-footer">
+          {!hasProAccess && (
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: 6, textAlign: 'center' }}>
+              {aiRemaining > 0
+                ? `Auto-explanation is free · ${aiRemaining} of ${aiDailyLimit} follow-up ${aiRemaining === 1 ? 'prompt' : 'prompts'} left today`
+                : 'Daily follow-ups used (resets tomorrow). Explanations stay free.'}
+            </div>
+          )}
           <form className="chat-form" onSubmit={handleAsk}>
             <input
               className="chat-input"
