@@ -47,7 +47,6 @@ export async function handleAdminOverview(req, res) {
     profilesRes,
     subsRes,
     sessionsRes,
-    questionsRes,
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -60,8 +59,20 @@ export async function handleAdminOverview(req, res) {
       .order('created_at', { ascending: false })
       .limit(50),
     supabase.from('quiz_sessions').select('id', { count: 'exact', head: true }),
-    supabase.from('questions').select('exam, subject'),
   ]);
+
+  // Paginate past PostgREST's default 1,000-row limit so Admin shows true question bank counts
+  const allQuestions = [];
+  const pageSize = 1000;
+  for (let from = 0; from < 20000; from += pageSize) {
+    const { data: chunk } = await supabase
+      .from('questions')
+      .select('exam, subject')
+      .range(from, from + pageSize - 1);
+    if (!chunk?.length) break;
+    allQuestions.push(...chunk);
+    if (chunk.length < pageSize) break;
+  }
 
   const students = profilesRes.data || [];
   const subs = subsRes.data || [];
@@ -78,7 +89,7 @@ export async function handleAdminOverview(req, res) {
   }
 
   const coverageMap = {};
-  for (const q of questionsRes.data || []) {
+  for (const q of allQuestions) {
     const key = `${q.exam.toUpperCase()} · ${q.subject}`;
     coverageMap[key] = (coverageMap[key] || 0) + 1;
   }
@@ -93,7 +104,7 @@ export async function handleAdminOverview(req, res) {
       totalStudents: students.length,
       activePro: activeSubByUser.size,
       totalRevenueNgn,
-      totalQuestions: (questionsRes.data || []).length,
+      totalQuestions: allQuestions.length,
       totalSessions: sessionsRes.count || 0,
     },
     students: students.map((st) => {
