@@ -87,7 +87,15 @@ export default function App() {
   const [selectedSubject, setSelectedSubject] = useState(null);
   const [studyMode, setStudyMode] = useState('practice'); // 'practice' | 'exam'
   const [paperType, setPaperType] = useState('mcq'); // 'mcq' | 'theory'
-  const [questionCountMode, setQuestionCountMode] = useState('20'); // '10' | '20' | 'full'
+  const [questionCountMode, setQuestionCountMode] = useState('10'); // '10' | '20' | 'full'
+  const [toast, setToast] = useState('');
+  const submittingFinishRef = useRef(false);
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? '' : prev));
+    }, 4500);
+  };
 
   const [subjectsCatalog, setSubjectsCatalog] = useState([]);
   const [health, setHealth] = useState(null);
@@ -124,7 +132,9 @@ export default function App() {
   const [hintNudgeActive, setHintNudgeActive] = useState(false);
   const [hintNudgeDismissed, setHintNudgeDismissed] = useState({});
   const isAdmin = (authUser?.email || '').trim().toLowerCase() === 'edohoeketio@gmail.com';
-  const hasProAccess = Boolean(activeSub) || isAdmin;
+  const hasProAccess =
+    isAdmin ||
+    Boolean(activeSub && (!activeSub.expires_at || new Date(activeSub.expires_at).getTime() > Date.now()));
   const effectiveMcqUsed = serverUsage ? serverUsage.mcqCount : progress.todayCount;
   const effectiveTheoryUsed = serverUsage ? serverUsage.theoryCount : getTheoryUsageToday();
   const effectiveAiUsed = serverUsage ? serverUsage.aiCount : aiUsedToday;
@@ -325,17 +335,34 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get('payment_ref') || params.get('reference') || params.get('trxref');
     if (ref && ref.startsWith('PM_')) {
+      showToast('Confirming your Paystack payment...');
       fetch(`/api/payments/verify?reference=${encodeURIComponent(ref)}`)
         .then((r) => r.json())
         .then((d) => {
           if (d?.ok && d?.subscription) {
             setActiveSub(d.subscription);
+            showToast('Payment confirmed! Passmark Pro is now active.');
             window.history.replaceState({}, '', window.location.pathname);
+          } else {
+            showToast(d?.error || 'Payment not confirmed yet. Tap "Already paid?" in Pro if you were charged.');
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          showToast('Could not confirm payment right now. Tap "Already paid?" in Pro.');
+        });
     }
   }, []);
+
+  // Re-check Pro status & quotas when student returns to the tab (e.g. after parent pays)
+  useEffect(() => {
+    if (!authUser?.id) return;
+    const onFocus = () => {
+      fetchActiveSubscription(authUser.id).then((sub) => setActiveSub(sub));
+      fetchServerUsage();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [authUser?.id]);
 
   // Refresh latest cloud progress whenever Parent Snapshot opens
   useEffect(() => {
@@ -426,9 +453,9 @@ export default function App() {
       qType === 'theory'
         ? hasProAccess
           ? 4
-          : Math.max(1, FREE_DAILY_THEORY - getTheoryUsageToday())
+          : Math.max(1, FREE_DAILY_THEORY - effectiveTheoryUsed)
         : !hasProAccess
-          ? Math.max(1, FREE_DAILY_QUESTIONS - progress.todayCount)
+          ? Math.max(1, FREE_DAILY_QUESTIONS - effectiveMcqUsed)
           : questionCountMode === 'full'
             ? examToUse === 'jamb' && subjectObj.slug === 'english'
               ? 60
@@ -439,11 +466,18 @@ export default function App() {
       const res = await fetch(
         `/api/questions?exam=${encodeURIComponent(examToUse)}&subject=${encodeURIComponent(subjectObj.slug)}&type=${encodeURIComponent(qType)}&limit=${resolvedLimit}`
       );
+      if (!res.ok) throw new Error('Could not load questions');
       const data = await res.json();
       const qs = data.questions || [];
+      if (qs.length === 0) {
+        showToast('No questions found for this set yet. Please try another subject.');
+        return;
+      }
       setQuestions(qs);
       setSecondsLeft(studyMode === 'exam' ? Math.max(120, qs.length * 40) : 0);
       setScreen('study');
+    } catch {
+      showToast('Could not load questions right now. Check your connection and try again.');
     } finally {
       setLoadingQuestions(false);
     }
@@ -521,6 +555,8 @@ export default function App() {
     setSelectedExam(missed[0].exam || 'jamb');
     setSelectedSubject({ slug: 'quick-fix', name: 'Quick Fix Review' });
     setStudyMode('practice');
+    setMockSections([]);
+    setFlagged({});
     setQuestions(missed.slice(0, 8));
     setAnswers({});
     setRevealed({});
@@ -582,7 +618,9 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: currentQuestion, studentAnswer: theoryText }),
       });
+      if (!res.ok) throw new Error('Grading failed');
       const data = await res.json();
+      if (typeof data.score !== 'number') throw new Error('Invalid grade response');
       setTheoryGrade(data);
       if (!hasProAccess) {
         incrementTheoryUsage();
@@ -591,12 +629,17 @@ export default function App() {
       const isCredit = data.score >= Math.ceil((data.maxMarks || 6) * 0.5);
       const updated = recordQuestionAttempt(currentQuestion, isCredit);
       setProgress(updated);
+    } catch {
+      showToast('Could not grade your answer right now. Please try again.');
     } finally {
       setGradingTheory(false);
     }
   };
 
   const finishSession = async () => {
+    if (submittingFinishRef.current) return;
+    submittingFinishRef.current = true;
+    try {
     let correctCount = 0;
     const mcqQuestions = questions.filter((q) => q.type !== 'theory');
     const sessionMissed = [];
@@ -671,6 +714,9 @@ export default function App() {
     });
     setProgress(updated);
     setScreen('verdict');
+    } finally {
+      submittingFinishRef.current = false;
+    }
   };
 
   const handleNext = () => {
@@ -872,7 +918,17 @@ export default function App() {
           <button
             type="button"
             className="pill-btn"
-            onClick={() => setScreen(screen === 'study' ? 'subjects' : 'home')}
+            onClick={() => {
+              if (
+                screen === 'study' &&
+                studyMode === 'exam' &&
+                questions.length > 0 &&
+                !window.confirm('Leave this timed exam? Your current answers will be discarded.')
+              ) {
+                return;
+              }
+              setScreen(screen === 'study' ? 'subjects' : 'home');
+            }}
           >
             <ArrowLeft size={15} /> Back
           </button>
@@ -1590,6 +1646,8 @@ export default function App() {
                       onClick={() => {
                         setCurrentIndex((i) => Math.max(0, i - 1));
                         setShowHint(false);
+                        setTheoryText('');
+                        setTheoryGrade(null);
                       }}
                     >
                       <ArrowLeft size={18} />
@@ -1663,7 +1721,7 @@ export default function App() {
                       type="button"
                       className="primary-btn sticky-primary-btn"
                       onClick={handleGradeTheory}
-                      disabled={gradingTheory}
+                      disabled={gradingTheory || theoryText.trim().length === 0}
                     >
                       <Sparkles size={15} /> {gradingTheory ? 'Grading...' : 'Grade'}
                     </button>
@@ -1864,6 +1922,31 @@ export default function App() {
         }}
       />
 
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: 'calc(64px + env(safe-area-inset-top, 0px))',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 60,
+            maxWidth: 'calc(100vw - 32px)',
+            background: '#141715',
+            color: '#ffffff',
+            fontSize: '0.84rem',
+            fontWeight: 500,
+            padding: '10px 16px',
+            borderRadius: 999,
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
+            textAlign: 'center',
+          }}
+        >
+          {toast}
+        </div>
+      )}
+
       <PricingModal
         open={pricingOpen}
         onClose={() => {
@@ -1877,6 +1960,16 @@ export default function App() {
         hasProAccess={hasProAccess}
         activeSub={activeSub}
         isAdmin={isAdmin}
+        onRefreshStatus={async () => {
+          if (!authUser?.id) return false;
+          const sub = await fetchActiveSubscription(authUser.id);
+          setActiveSub(sub);
+          if (sub) {
+            showToast('Passmark Pro is active!');
+            return true;
+          }
+          return false;
+        }}
       />
 
       <AuthModal

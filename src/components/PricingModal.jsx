@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Crown, MessageCircle, X } from 'lucide-react';
 
 export const PASSMARK_PLANS = [
@@ -28,13 +28,26 @@ const PRO_PERKS = [
   'Parent AI Advisor progress updates & weak-topic plan',
 ];
 
-export default function PricingModal({ open, onClose, profile, progress, user, reason, hasProAccess = false, activeSub = null, isAdmin = false }) {
+export default function PricingModal({ open, onClose, profile, progress, user, reason, hasProAccess = false, activeSub = null, isAdmin = false, onRefreshStatus }) {
   const [selectedId, setSelectedId] = useState('season');
   const [email, setEmail] = useState(user?.email || profile?.email || '');
   const [loading, setLoading] = useState(false);
   const [waLoading, setWaLoading] = useState(false);
   const [waReadyUrl, setWaReadyUrl] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!open) {
+      setNotice('');
+      setWaReadyUrl('');
+      setLoading(false);
+      setWaLoading(false);
+      return;
+    }
+    const nextEmail = user?.email || profile?.email || '';
+    if (nextEmail) setEmail(nextEmail);
+  }, [open, user?.email, profile?.email]);
 
   if (!open) return null;
 
@@ -326,6 +339,31 @@ export default function PricingModal({ open, onClose, profile, progress, user, r
             >
               <MessageCircle size={16} /> Open WhatsApp with Payment Link
             </a>
+          )}
+          {user && onRefreshStatus && (
+            <button
+              type="button"
+              onClick={async () => {
+                setRefreshing(true);
+                setNotice('');
+                const found = await onRefreshStatus();
+                setRefreshing(false);
+                if (!found) {
+                  setNotice('No active Pro payment found yet. If you just paid, give it a few seconds and tap again.');
+                }
+              }}
+              disabled={refreshing}
+              style={{
+                minHeight: 40,
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: 'var(--text-muted)',
+                textDecoration: 'underline',
+                alignSelf: 'center',
+              }}
+            >
+              {refreshing ? 'Checking payment status...' : 'Already paid? Refresh status'}
+            </button>
           )}
             </>
           )}

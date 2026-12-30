@@ -198,6 +198,7 @@ export function clearLocalSessionData() {
   try {
     localStorage.removeItem(PROFILE_KEY);
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(CALENDAR_KEY);
     localStorage.removeItem(AI_USAGE_KEY);
     localStorage.removeItem(THEORY_USAGE_KEY);
   } catch {

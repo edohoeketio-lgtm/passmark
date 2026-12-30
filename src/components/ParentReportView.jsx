@@ -190,7 +190,8 @@ export default function ParentReportView({ code, onExit }) {
               </div>
               <h1 className="hero-greeting">{report.student.firstName}</h1>
               <p className="hero-sub" style={{ marginBottom: 14 }}>
-                Target: {report.student.targetExam} {report.student.examYear} ({report.student.targetScore}/400)
+                Target: {report.student.targetExam} {report.student.examYear}
+                {report.student.targetExam === 'JAMB' ? ` (${report.student.targetScore}/400)` : ' (A1–C6 Credits)'}
                 {report.isPro ? ' · Pro Active' : ' · Free Plan'}
               </p>
 
@@ -224,7 +225,11 @@ export default function ParentReportView({ code, onExit }) {
                         <strong>{rs.exam}</strong> · {rs.subject.replace(/-/g, ' ')}
                       </span>
                       <span className={`readiness-score ${rs.passedForUni ? 'is-pass' : 'is-warn'}`}>
-                        {rs.grade ? `${rs.grade} (${rs.percentage}%)` : `${rs.projectedScore || rs.percentage}%`}
+                        {rs.grade
+                          ? `${rs.grade} (${rs.percentage}%)`
+                          : rs.exam === 'JAMB' && rs.projectedScore
+                            ? `${rs.projectedScore}/400`
+                            : `${rs.percentage}%`}
                       </span>
                     </div>
                   ))}

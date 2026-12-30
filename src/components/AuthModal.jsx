@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Crown, LogOut, Mail, ShieldCheck, X } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient.js';
 import { clearLocalSessionData } from '../utils/storage.js';
@@ -11,6 +11,14 @@ export default function AuthModal({ open, onClose, user, onAuthSuccess, hasProAc
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (!open) {
+      setPassword('');
+      setError('');
+      setMessage('');
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -59,14 +67,43 @@ export default function AuthModal({ open, onClose, user, onAuthSuccess, hasProAc
     }
   };
 
+  const handleForgotPassword = async () => {
+    if (!supabase) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Enter your email address above first, then tap Forgot password.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    setMessage('');
+    try {
+      const { error: err } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: window.location.origin,
+      });
+      if (err) throw err;
+      setMessage('Password reset email sent. Check your inbox (and spam folder).');
+    } catch (err) {
+      setError(err?.message || 'Could not send reset email right now.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSignOut = async () => {
     if (!supabase) return;
     setLoading(true);
-    await supabase.auth.signOut();
-    clearLocalSessionData();
-    setLoading(false);
-    onAuthSuccess?.(null);
-    onClose();
+    setError('');
+    try {
+      await supabase.auth.signOut();
+      clearLocalSessionData();
+      onAuthSuccess?.(null);
+      onClose();
+    } catch {
+      setError('Could not sign out right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -235,6 +272,23 @@ export default function AuthModal({ open, onClose, user, onAuthSuccess, hasProAc
               <button type="submit" className="primary-btn" style={{ width: '100%', marginTop: 2 }} disabled={loading}>
                 {loading ? 'Please wait...' : mode === 'signup' ? 'Create Free Account' : 'Sign In'}
               </button>
+              {mode === 'signin' && (
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={loading}
+                  style={{
+                    minHeight: 38,
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: 'var(--text-muted)',
+                    textDecoration: 'underline',
+                    alignSelf: 'center',
+                  }}
+                >
+                  Forgot password?
+                </button>
+              )}
             </form>
           )}
         </div>

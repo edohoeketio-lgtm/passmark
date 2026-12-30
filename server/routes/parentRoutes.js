@@ -12,10 +12,19 @@ function generateInviteCode() {
   return out;
 }
 
+const ALLOWED_ORIGINS = new Set([
+  'https://passmark-ng.vercel.app',
+  'https://usepassmark.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3001',
+]);
+
 function getBaseUrl(req) {
-  const host = req.headers['x-forwarded-host'] || req.headers.host || 'passmark-ng.vercel.app';
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
-  return `${proto}://${host}`;
+  const candidate = `${proto}://${host}`;
+  if (ALLOWED_ORIGINS.has(candidate)) return candidate;
+  return 'https://passmark-ng.vercel.app';
 }
 
 /**
