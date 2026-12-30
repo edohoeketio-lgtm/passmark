@@ -25,6 +25,10 @@ import {
   handleGetParentReport,
   handleRevokeParentLink,
 } from './routes/parentRoutes.js';
+import {
+  handleConsumeUsage,
+  handleGetUsageToday,
+} from './routes/usageRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -128,6 +132,9 @@ app.post('/api/webhooks/paystack', handlePaystackWebhook);
 app.post('/api/parent/link', handleCreateParentLink);
 app.post('/api/parent/link/revoke', handleRevokeParentLink);
 app.get('/api/parent/report', handleGetParentReport);
+
+app.get('/api/usage/today', handleGetUsageToday);
+app.post('/api/usage/consume', handleConsumeUsage);
 
 app.get('/api/sync', async (_req, res) => {
   const result = await loadCloudState();
@@ -311,6 +318,24 @@ app.post('/api/tutor/explain', aiRateLimit, async (req, res) => {
     return res.status(400).json({ error: 'Missing question payload' });
   }
   const result = await explainQuestionWithTutor({ question, selectedAnswer, followUpMessage });
+
+  // Cache worked OpenAI explanation back to Supabase for ALOC stub questions (non-blocking)
+  if (!followUpMessage && question.id && result?.reply && result.reply.length > 40) {
+    const existing = String(question.explanation || '').trim();
+    const isStub = !existing || /^The correct option is [A-D]\.?$/i.test(existing);
+    if (isStub) {
+      const supabase = getSupabaseAdmin();
+      if (supabase) {
+        const cachedText = result.tip ? `${result.reply}\n\n${result.tip}` : result.reply;
+        supabase
+          .from('questions')
+          .update({ explanation: cachedText })
+          .eq('id', String(question.id))
+          .then(() => {});
+      }
+    }
+  }
+
   res.json(result);
 });
 

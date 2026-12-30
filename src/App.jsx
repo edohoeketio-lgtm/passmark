@@ -119,26 +119,92 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState(null);
   const [activeSub, setActiveSub] = useState(null);
+  const [serverUsage, setServerUsage] = useState(null); // { mcqCount, theoryCount, aiCount }
   const [aiUsedToday, setAiUsedToday] = useState(() => getAiUsageToday());
   const [hintNudgeActive, setHintNudgeActive] = useState(false);
   const [hintNudgeDismissed, setHintNudgeDismissed] = useState({});
   const isAdmin = (authUser?.email || '').trim().toLowerCase() === 'edohoeketio@gmail.com';
   const hasProAccess = Boolean(activeSub) || isAdmin;
-  const aiRemaining = hasProAccess ? Infinity : Math.max(0, FREE_DAILY_AI_PROMPTS - aiUsedToday);
+  const effectiveMcqUsed = serverUsage ? serverUsage.mcqCount : progress.todayCount;
+  const effectiveTheoryUsed = serverUsage ? serverUsage.theoryCount : getTheoryUsageToday();
+  const effectiveAiUsed = serverUsage ? serverUsage.aiCount : aiUsedToday;
+  const aiRemaining = hasProAccess ? Infinity : Math.max(0, FREE_DAILY_AI_PROMPTS - effectiveAiUsed);
+
+  const fetchServerUsage = async () => {
+    if (!supabase) return;
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess?.session?.access_token;
+      if (!token) {
+        setServerUsage(null);
+        return;
+      }
+      const res = await fetch('/api/usage/today', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setServerUsage({
+          mcqCount: Number(d.mcqCount) || 0,
+          theoryCount: Number(d.theoryCount) || 0,
+          aiCount: Number(d.aiCount) || 0,
+        });
+      }
+    } catch {
+      // non-blocking fallback to localStorage counters
+    }
+  };
+
+  const consumeServerUsage = async (kind) => {
+    if (!supabase || !authUser) return true;
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess?.session?.access_token;
+      if (!token) return true;
+      const res = await fetch('/api/usage/consume', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ kind }),
+      });
+      const data = await res.json();
+      if (typeof data.mcqCount === 'number') {
+        setServerUsage({
+          mcqCount: data.mcqCount,
+          theoryCount: data.theoryCount,
+          aiCount: data.aiCount,
+        });
+      }
+      if (res.status === 402 || data?.blocked) {
+        return false;
+      }
+      return true;
+    } catch {
+      return true;
+    }
+  };
+
   const openPaywall = (reason = '') => {
     setPricingReason(reason);
     setPricingOpen(true);
   };
   const checkAiQuota = (label = 'Study Coach') => {
     if (hasProAccess) return true;
-    const used = getAiUsageToday();
-    if (used >= FREE_DAILY_AI_PROMPTS) {
-      setAiUsedToday(used);
+    if (effectiveAiUsed >= FREE_DAILY_AI_PROMPTS) {
       openPaywall(`You used both free ${label} follow-ups today. Your free explanations and hints stay open, and 2 new prompts unlock tomorrow. Upgrade for unlimited coaching.`);
       return false;
     }
     const nextUsed = incrementAiUsage();
     setAiUsedToday(nextUsed);
+    if (authUser) {
+      consumeServerUsage('ai').then((ok) => {
+        if (!ok) {
+          openPaywall(`You used both free ${label} follow-ups today. Upgrade to Passmark Pro for unlimited coaching.`);
+        }
+      });
+    }
     return true;
   };
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
@@ -152,6 +218,7 @@ export default function App() {
       setAuthUser(u);
       if (u) {
         fetchActiveSubscription(u.id).then((sub) => setActiveSub(sub));
+        fetchServerUsage();
         fetchSupabaseProfile(u.id).then((row) => {
           if (row?.first_name) {
             const next = {
@@ -172,8 +239,10 @@ export default function App() {
       setAuthUser(nextUser);
       if (nextUser?.id) {
         fetchActiveSubscription(nextUser.id).then((sub) => setActiveSub(sub));
+        fetchServerUsage();
       } else {
         setActiveSub(null);
+        setServerUsage(null);
         if (event === 'SIGNED_OUT') {
           clearLocalSessionData();
           setProfile(null);
@@ -314,11 +383,11 @@ export default function App() {
     const qType = examToUse === 'jamb' ? 'mcq' : forcedType || paperType;
 
     if (!hasProAccess) {
-      if (qType === 'theory' && getTheoryUsageToday() >= FREE_DAILY_THEORY) {
+      if (qType === 'theory' && effectiveTheoryUsed >= FREE_DAILY_THEORY) {
         openPaywall(`You've used your ${FREE_DAILY_THEORY} free WAEC/NECO theory answers for today. Upgrade to Passmark Pro for unlimited AI marking.`);
         return;
       }
-      if (qType !== 'theory' && progress.todayCount >= FREE_DAILY_QUESTIONS) {
+      if (qType !== 'theory' && effectiveMcqUsed >= FREE_DAILY_QUESTIONS) {
         openPaywall(`You've finished your ${FREE_DAILY_QUESTIONS} free practice questions for today. Upgrade to Passmark Pro for unlimited daily practice.`);
         return;
       }
@@ -467,7 +536,7 @@ export default function App() {
   const handleSelectOption = (letter) => {
     if (!currentQuestion) return;
     if (studyMode === 'practice' && revealed[currentQuestion.id]) return;
-    if (!hasProAccess && selectedSubject?.slug !== 'quick-fix' && progress.todayCount >= FREE_DAILY_QUESTIONS) {
+    if (!hasProAccess && selectedSubject?.slug !== 'quick-fix' && effectiveMcqUsed >= FREE_DAILY_QUESTIONS) {
       openPaywall(`You've hit your ${FREE_DAILY_QUESTIONS} free questions for today. Upgrade to Passmark Pro to keep going.`);
       return;
     }
@@ -479,12 +548,15 @@ export default function App() {
       const isCorrect = letter === currentQuestion.correctAnswer;
       const updated = recordQuestionAttempt(currentQuestion, isCorrect);
       setProgress(updated);
+      if (!hasProAccess && authUser && selectedSubject?.slug !== 'quick-fix') {
+        consumeServerUsage('mcq');
+      }
     }
   };
 
   const handleGradeTheory = async () => {
     if (!currentQuestion) return;
-    if (!hasProAccess && getTheoryUsageToday() >= FREE_DAILY_THEORY) {
+    if (!hasProAccess && effectiveTheoryUsed >= FREE_DAILY_THEORY) {
       openPaywall(`You've used your ${FREE_DAILY_THEORY} free WAEC/NECO theory answers for today. Upgrade to Passmark Pro for unlimited AI marking.`);
       return;
     }
@@ -497,7 +569,10 @@ export default function App() {
       });
       const data = await res.json();
       setTheoryGrade(data);
-      if (!hasProAccess) incrementTheoryUsage();
+      if (!hasProAccess) {
+        incrementTheoryUsage();
+        if (authUser) consumeServerUsage('theory');
+      }
       const isCredit = data.score >= Math.ceil((data.maxMarks || 6) * 0.5);
       const updated = recordQuestionAttempt(currentQuestion, isCredit);
       setProgress(updated);
@@ -863,7 +938,7 @@ export default function App() {
                 : `${remainingGoal} more ${remainingGoal === 1 ? 'question' : 'questions'} to hit today's goal.`}
               {!hasProAccess && (
                 <span style={{ display: 'block', marginTop: 4, fontSize: '0.8rem', fontWeight: 600, color: 'var(--jamb)' }}>
-                  Free plan: {Math.max(0, FREE_DAILY_QUESTIONS - progress.todayCount)} / {FREE_DAILY_QUESTIONS} questions left today
+                  Free plan: {Math.max(0, FREE_DAILY_QUESTIONS - effectiveMcqUsed)} / {FREE_DAILY_QUESTIONS} questions left today
                 </span>
               )}
             </p>
@@ -1037,14 +1112,14 @@ export default function App() {
                 type="button"
                 className={`mode-btn ${paperType === 'theory' ? 'active' : ''}`}
                 onClick={() => {
-                  if (!hasProAccess && getTheoryUsageToday() >= FREE_DAILY_THEORY) {
+                  if (!hasProAccess && effectiveTheoryUsed >= FREE_DAILY_THEORY) {
                     openPaywall(`You've used your ${FREE_DAILY_THEORY} free theory answers for today. Upgrade to Passmark Pro for unlimited AI marking.`);
                     return;
                   }
                   setPaperType('theory');
                 }}
               >
-                Paper II: Essay {!hasProAccess ? `(${Math.max(0, FREE_DAILY_THEORY - getTheoryUsageToday())} left)` : '/ Theory'}
+                Paper II: Essay {!hasProAccess ? `(${Math.max(0, FREE_DAILY_THEORY - effectiveTheoryUsed)} left)` : '/ Theory'}
               </button>
             </div>
           )}
