@@ -799,10 +799,20 @@ export default function App() {
   const coreSubjects = subjectsCatalog.filter((s) => s.track === 'Core');
   const electiveSubjects = subjectsCatalog.filter((s) => s.track !== 'Core');
 
-  // Pick a subtle recommended next subject for 1-tap jump-in on Home
+  // Pick a subtle recommended next subject prioritizing the student's chosen targetExam
+  const primaryExam = profile?.targetExam || 'jamb';
+  const orderedExams = [
+    ...EXAMS.filter((e) => e.id === primaryExam),
+    ...EXAMS.filter((e) => e.id !== primaryExam),
+  ];
   const recentSlugs = new Set((progress.sessions || []).slice(0, 2).map((s) => s.subject));
+  const examMatchedSubjects = subjectsCatalog.filter((s) => s.exams?.includes(primaryExam));
+  const recommendedPool = examMatchedSubjects.length > 0 ? examMatchedSubjects : subjectsCatalog;
   const recommendedSubject =
-    subjectsCatalog.find((s) => !recentSlugs.has(s.slug)) || subjectsCatalog[0] || null;
+    recommendedPool.find((s) => !recentSlugs.has(s.slug)) || recommendedPool[0] || null;
+  const recommendedExam = recommendedSubject?.exams?.includes(primaryExam)
+    ? primaryExam
+    : recommendedSubject?.exams?.[0] || primaryExam;
 
   const isPracticeRevealed = Boolean(
     currentQuestion && studyMode === 'practice' && revealed[currentQuestion.id]
@@ -1040,10 +1050,16 @@ export default function App() {
           <section className={`hero-card goal-card ${goalReached ? 'is-complete' : ''}`}>
             <div className="goal-header-row">
               <h1 className="hero-greeting">
-                {authUser && profile?.firstName ? `Hey ${profile.firstName}` : 'Ready to study?'}
+                {profile?.firstName ? `Hey ${profile.firstName}` : 'Ready to study?'}
               </h1>
               <span className={`goal-pct-pill ${goalReached ? 'is-complete' : ''}`}>{goalPct}%</span>
             </div>
+            {profile?.targetExam && (
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginTop: 2 }}>
+                Focus: {profile.targetExam.toUpperCase()} {profile.examYear || '2027'}
+                {profile.targetExam === 'jamb' && profile.targetScore ? ` · Target ${profile.targetScore}+` : ' · Target A1–C6'}
+              </div>
+            )}
             <p className="hero-sub">
               {goalReached
                 ? 'Daily goal reached. Keep practicing or wrap up for today.'
@@ -1082,9 +1098,7 @@ export default function App() {
             <button
               type="button"
               className="recommended-card"
-              onClick={() =>
-                startSubjectSession(recommendedSubject, null, recommendedSubject.exams?.[0] || 'jamb')
-              }
+              onClick={() => startSubjectSession(recommendedSubject, null, recommendedExam)}
             >
               <div className="recommended-body">
                 <span className="recommended-eyebrow">Recommended next</span>
@@ -1092,7 +1106,7 @@ export default function App() {
                   <span>{recommendedSubject.icon || '📘'}</span>
                   <span>{recommendedSubject.name}</span>
                   <span className="recommended-exam-tag">
-                    {(recommendedSubject.exams?.[0] || 'jamb').toUpperCase()}
+                    {recommendedExam.toUpperCase()}
                   </span>
                 </div>
               </div>
@@ -1109,7 +1123,13 @@ export default function App() {
                     key={subj.slug}
                     type="button"
                     className="quick-subject-chip"
-                    onClick={() => startSubjectSession(subj, null, subj.exams?.[0] || 'jamb')}
+                    onClick={() =>
+                      startSubjectSession(
+                        subj,
+                        null,
+                        subj.exams?.includes(primaryExam) ? primaryExam : subj.exams?.[0] || 'jamb'
+                      )
+                    }
                   >
                     <span className="quick-subject-icon">{subj.icon || '📘'}</span>
                     <span className="quick-subject-name">{subj.name}</span>
@@ -1121,7 +1141,7 @@ export default function App() {
 
           <div className="section-label">Choose Your Exam</div>
           <div className="exam-stack">
-            {EXAMS.map((exam) => (
+            {orderedExams.map((exam) => (
               <button
                 key={exam.id}
                 type="button"
@@ -1133,7 +1153,24 @@ export default function App() {
                 }}
               >
                 <div className="exam-card-body">
-                  <span className={`exam-badge ${exam.id}`}>{exam.badge}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className={`exam-badge ${exam.id}`}>{exam.badge}</span>
+                    {profile?.targetExam === exam.id && (
+                      <span
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: 'var(--jamb)',
+                          color: '#ffffff',
+                          marginBottom: 6,
+                        }}
+                      >
+                        Your Focus
+                      </span>
+                    )}
+                  </div>
                   <h2 className="exam-title">{exam.name}</h2>
                   <p className="exam-desc">{exam.desc}</p>
                 </div>
@@ -1775,6 +1812,13 @@ export default function App() {
               {verdict.grade ? `${verdict.grade} (${verdict.percentage}%)` : `${verdict.projectedScore}/400`}
             </div>
             <div className="verdict-label">{verdict.label}</div>
+            {verdict.exam === 'jamb' && profile?.targetScore && typeof verdict.projectedScore === 'number' && (
+              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: verdict.projectedScore >= profile.targetScore ? 'var(--pass)' : 'var(--warn)', marginBottom: 6 }}>
+                {verdict.projectedScore >= profile.targetScore
+                  ? `Goal met: ${verdict.projectedScore - profile.targetScore} pts above your ${profile.targetScore}+ target.`
+                  : `${profile.targetScore - verdict.projectedScore} pts away from your ${profile.targetScore}+ JAMB target.`}
+              </div>
+            )}
             <p className="verdict-copy">{verdict.verdict}</p>
 
             <div className="verdict-breakdown">
@@ -1939,6 +1983,7 @@ export default function App() {
           saveProfile(next);
           setProfile(next);
           setOnboardingOpen(false);
+          showToast(`Focus updated to ${next.targetExam.toUpperCase()} ${next.examYear}${next.targetExam === 'jamb' ? ` (${next.targetScore}+)` : ''}.`);
         }}
       />
 

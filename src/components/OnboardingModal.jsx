@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 
 const EXAM_OPTIONS = [
@@ -14,6 +14,14 @@ export default function OnboardingModal({ open, initialProfile, onSave, onClose 
   const [targetExam, setTargetExam] = useState(initialProfile?.targetExam || 'jamb');
   const [targetScore, setTargetScore] = useState(initialProfile?.targetScore || 250);
   const [examYear, setExamYear] = useState(initialProfile?.examYear || '2027');
+
+  useEffect(() => {
+    if (!open || !initialProfile) return;
+    setFirstName(initialProfile.firstName || '');
+    setTargetExam(initialProfile.targetExam || 'jamb');
+    setTargetScore(initialProfile.targetScore || 250);
+    setExamYear(initialProfile.examYear || '2027');
+  }, [open, initialProfile]);
 
   if (!open) return null;
 
