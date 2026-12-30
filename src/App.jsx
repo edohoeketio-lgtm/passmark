@@ -44,6 +44,7 @@ import {
   getTheoryUsageToday,
   incrementAiUsage,
   incrementTheoryUsage,
+  clearLocalSessionData,
   clearProfile,
   loadProfile,
   loadProgress,
@@ -161,8 +162,9 @@ export default function App() {
       } else {
         setActiveSub(null);
         if (event === 'SIGNED_OUT') {
-          clearProfile();
+          clearLocalSessionData();
           setProfile(null);
+          setProgress(loadProgress());
         }
       }
     });
@@ -780,6 +782,11 @@ export default function App() {
               {goalReached
                 ? 'Daily goal reached. Keep practicing or wrap up for today.'
                 : `${remainingGoal} more ${remainingGoal === 1 ? 'question' : 'questions'} to hit today's goal.`}
+              {!hasProAccess && (
+                <span style={{ display: 'block', marginTop: 4, fontSize: '0.8rem', fontWeight: 600, color: 'var(--jamb)' }}>
+                  Free plan: {Math.max(0, FREE_DAILY_QUESTIONS - progress.todayCount)} / {FREE_DAILY_QUESTIONS} questions left today
+                </span>
+              )}
             </p>
             <div className="goal-row">
               <span>
@@ -1625,7 +1632,10 @@ export default function App() {
         user={authUser}
         onAuthSuccess={(u) => {
           setAuthUser(u);
-          if (!u) setProfile(null);
+          if (!u) {
+            setProfile(null);
+            setProgress(loadProgress());
+          }
         }}
       />
 
