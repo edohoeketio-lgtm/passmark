@@ -128,6 +128,47 @@ const CALENDAR_KEY = 'passmark_calendar_v1';
 const PROFILE_KEY = 'passmark_profile_v1';
 const AI_USAGE_KEY = 'passmark_ai_usage_v1';
 const THEORY_USAGE_KEY = 'passmark_theory_usage_v1';
+const ACTIVE_SESSION_KEY = 'passmark_active_session_v1';
+
+export function saveActiveSession(session) {
+  try {
+    if (!session || !Array.isArray(session.questions) || session.questions.length === 0) {
+      localStorage.removeItem(ACTIVE_SESSION_KEY);
+      return;
+    }
+    localStorage.setItem(
+      ACTIVE_SESSION_KEY,
+      JSON.stringify({ ...session, savedAt: Date.now() })
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadActiveSession() {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.questions?.length) return null;
+    // Drop abandoned sessions older than 48 hours
+    if (parsed.savedAt && Date.now() - parsed.savedAt > 48 * 60 * 60 * 1000) {
+      localStorage.removeItem(ACTIVE_SESSION_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveSession() {
+  try {
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export const FREE_DAILY_QUESTIONS = 5;
 export const FREE_DAILY_THEORY = 2;
@@ -201,6 +242,7 @@ export function clearLocalSessionData() {
     localStorage.removeItem(CALENDAR_KEY);
     localStorage.removeItem(AI_USAGE_KEY);
     localStorage.removeItem(THEORY_USAGE_KEY);
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
   } catch {
     // ignore
   }

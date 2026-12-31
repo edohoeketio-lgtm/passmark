@@ -41,6 +41,7 @@ import {
   FREE_DAILY_AI_PROMPTS,
   FREE_DAILY_QUESTIONS,
   FREE_DAILY_THEORY,
+  clearActiveSession,
   fetchCloudSync,
   getAiUsageToday,
   getTheoryUsageToday,
@@ -48,11 +49,13 @@ import {
   incrementTheoryUsage,
   clearLocalSessionData,
   clearProfile,
+  loadActiveSession,
   loadProfile,
   loadProgress,
   recordQuestionAttempt,
   recordSessionResult,
   resetProgress,
+  saveActiveSession,
   saveProfile,
 } from './utils/storage.js';
 
@@ -282,6 +285,7 @@ export default function App() {
 
   const [lightboxUrl, setLightboxUrl] = useState('');
   const [flagged, setFlagged] = useState({});
+  const [savedSession, setSavedSession] = useState(() => loadActiveSession());
   const [gridOpen, setGridOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
   const [mockSetupOpen, setMockSetupOpen] = useState(false);
@@ -406,6 +410,52 @@ export default function App() {
     }, 1000);
     return () => clearInterval(id);
   }, [screen, studyMode, secondsLeft, questions.length]);
+
+  // Automatically save in-progress study session so students can resume right where they stopped
+  useEffect(() => {
+    if (screen !== 'study' || !questions.length || !selectedSubject) return;
+    const snapshot = {
+      selectedExam,
+      selectedSubject,
+      studyMode,
+      paperType,
+      questions,
+      currentIndex,
+      answers,
+      revealed,
+      flagged,
+      secondsLeft,
+      mockSections,
+    };
+    saveActiveSession(snapshot);
+    setSavedSession(snapshot);
+  }, [screen, selectedExam, selectedSubject, studyMode, paperType, questions, currentIndex, answers, revealed, flagged, secondsLeft, mockSections]);
+
+  const handleResumeSession = () => {
+    const s = savedSession || loadActiveSession();
+    if (!s?.questions?.length) return;
+    setSelectedExam(s.selectedExam || 'jamb');
+    setSelectedSubject(s.selectedSubject);
+    setStudyMode(s.studyMode || 'practice');
+    setPaperType(s.paperType || 'mcq');
+    setQuestions(s.questions);
+    setCurrentIndex(Math.min(s.currentIndex || 0, s.questions.length - 1));
+    setAnswers(s.answers || {});
+    setRevealed(s.revealed || {});
+    setFlagged(s.flagged || {});
+    setSecondsLeft(Number(s.secondsLeft) || 0);
+    setMockSections(s.mockSections || []);
+    setShowHint(false);
+    setTheoryText('');
+    setTheoryGrade(null);
+    setVerdict(null);
+    setScreen('study');
+  };
+
+  const handleDiscardSavedSession = () => {
+    clearActiveSession();
+    setSavedSession(null);
+  };
 
   // Real JAMB CBT Keyboard Shortcuts (A-D select, N/Right next, P/Left prev, R flag, S submit)
   useEffect(() => {
@@ -735,6 +785,8 @@ export default function App() {
       subjectLabel: selectedSubject?.name,
     });
     setProgress(updated);
+    clearActiveSession();
+    setSavedSession(null);
     setScreen('verdict');
     } finally {
       submittingFinishRef.current = false;
@@ -1095,6 +1147,46 @@ export default function App() {
               <div className="progress-fill" style={{ width: `${goalPct}%` }} />
             </div>
           </section>
+
+          {savedSession?.questions?.length > 0 && (
+            <div
+              className="recommended-card"
+              style={{ borderColor: 'var(--jamb-border)', background: 'var(--jamb-soft)' }}
+            >
+              <button
+                type="button"
+                className="recommended-body"
+                style={{ textAlign: 'left', flex: 1 }}
+                onClick={handleResumeSession}
+              >
+                <span className="recommended-eyebrow">Continue where you stopped</span>
+                <div className="recommended-title">
+                  <span>{savedSession.selectedSubject?.name || 'Study Session'}</span>
+                  <span className="recommended-exam-tag">
+                    Q{(savedSession.currentIndex || 0) + 1}/{savedSession.questions.length}
+                  </span>
+                </div>
+              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="pill-btn pill-btn--icon"
+                  aria-label="Discard saved session"
+                  onClick={handleDiscardSavedSession}
+                >
+                  <X size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  style={{ background: 'var(--jamb)', color: '#fff', borderColor: 'transparent' }}
+                  onClick={handleResumeSession}
+                >
+                  Resume <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
 
           {recommendedSubject && (
             <button
